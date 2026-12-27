@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "691869589956-nkitju9jvs5plum83v6i6ulgqd8n2fui.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.waterrush.gamev1",
+            "certificate_hash": "389fc628292d98ef7fd070cd1b3d6ce9719c54fd"
+          }
+        },
+        {
           "client_id": "691869589956-ghuv8l0dpfpclbnhs3fpu9i9juf2jk6u.apps.googleusercontent.com",
           "client_type": 3
         }
