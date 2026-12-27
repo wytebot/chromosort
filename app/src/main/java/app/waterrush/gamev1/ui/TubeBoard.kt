@@ -76,9 +76,9 @@ fun TubeBoard(vm: GameViewModel, board: Board, symbols: Boolean, lowGraphics: Bo
                 vm.pourFinished()
             }
         }
-        // Giggle after the chime, not on top of it. The last tube leaves room for the fanfare.
+        // Giggle as the clapping winds down. The last tube leaves room for the fanfare.
         LaunchedEffect(shineId) {
-            if (shineId > 0 && vm.game?.won != true) { delay(350); vm.sound.play(Sfx.CHEER) }
+            if (shineId > 0 && vm.game?.won != true) { delay(800); vm.sound.play(Sfx.CHEER) }
         }
         var dragFrom by remember { mutableStateOf<Int?>(null) }
         var drag by remember { mutableStateOf(Offset.Zero) }

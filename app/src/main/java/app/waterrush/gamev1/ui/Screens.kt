@@ -11,6 +11,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -22,13 +26,71 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-fun Mascot(res: Int, name: String, modifier: Modifier, animate: Boolean) {
-    val bob: State<Float> = if (animate) {
+fun Mascot(res: Int, name: String, modifier: Modifier, animate: Boolean, mirror: Boolean = false) {
+    val bob = idle(animate, -1f, 1f, 1400)
+    val sway = idle(animate, -1f, 1f, 2300)
+    val side = if (mirror) -1f else 1f
+    Image(
+        painterResource(res), name,
+        modifier.graphicsLayer {
+            translationY = bob.value * side * 6f * density
+            rotationZ = sway.value * side * 5f
+            transformOrigin = TransformOrigin(0.5f, 1f)
+        },
+    )
+}
+
+/** A value that drifts back and forth for ever; rests halfway when animation is off. */
+@Composable
+private fun idle(animate: Boolean, from: Float, to: Float, millis: Int): State<Float> =
+    if (animate) {
         rememberInfiniteTransition(label = "idle").animateFloat(
-            -4f, 4f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "bob",
+            from, to, infiniteRepeatable(tween(millis, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "idle",
         )
-    } else remember { mutableFloatStateOf(0f) }
-    Image(painterResource(res), name, modifier.graphicsLayer { translationY = bob.value * density })
+    } else remember { mutableFloatStateOf((from + to) / 2f) }
+
+/** The logo floats and breathes, with stars twinkling around it. */
+@Composable
+private fun LiveLogo(animate: Boolean, modifier: Modifier) {
+    val float = idle(animate, -1f, 1f, 1800)
+    val breathe = idle(animate, 0.97f, 1.02f, 2600)
+    val twinkle = idle(animate, 0f, 1f, 900)
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Image(
+            painterResource(R.drawable.logo), "Chromosort",
+            Modifier.fillMaxWidth().graphicsLayer {
+                translationY = float.value * 5f * density
+                scaleX = breathe.value; scaleY = breathe.value
+            },
+            contentScale = ContentScale.FillWidth,
+        )
+        if (animate) Canvas(Modifier.matchParentSize()) {
+            val spots = listOf(0.02f to 0.12f, 0.93f to 0.05f, 0.08f to 0.92f, 0.97f to 0.80f, 0.50f to 0.00f)
+            spots.forEachIndexed { i, (x, y) ->
+                val glow = if (i % 2 == 0) twinkle.value else 1f - twinkle.value
+                val c = Offset(size.width * x, size.height * y)
+                val r = (3f + 6f * glow).dp.toPx()
+                val color = Color.White.copy(alpha = 0.25f + 0.75f * glow)
+                drawLine(color, c - Offset(r, 0f), c + Offset(r, 0f), 2.dp.toPx(), StrokeCap.Round)
+                drawLine(color, c - Offset(0f, r), c + Offset(0f, r), 2.dp.toPx(), StrokeCap.Round)
+            }
+        }
+    }
+}
+
+/** Slides and fades its content in, later for each [order]. */
+@Composable
+private fun Entrance(order: Int, animate: Boolean, content: @Composable () -> Unit) {
+    val shown = remember { Animatable(if (animate) 0f else 1f) }
+    LaunchedEffect(animate) {
+        if (animate) {
+            delay(order * 90L)
+            shown.animateTo(1f, spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessLow))
+        } else shown.snapTo(1f)
+    }
+    Box(Modifier.graphicsLayer { alpha = shown.value.coerceIn(0f, 1f); translationY = (1f - shown.value) * 60f * density }) {
+        content()
+    }
 }
 
 @Composable
@@ -68,36 +130,41 @@ fun Lobby(p: Progress, today: Long, play: () -> Unit, daily: () -> Unit, deep: (
                 Coins(p.coins)
                 GlossButton(Electric, help) { Label("Help", 14) }
             }
-            Row(Modifier.fillMaxWidth().height(150.dp), verticalAlignment = Alignment.CenterVertically) {
-                Mascot(R.drawable.splashy, "Splashy", Modifier.weight(0.8f), !p.lowGraphics)
-                Image(painterResource(R.drawable.logo), "Chromosort", Modifier.weight(1.6f))
-                Mascot(R.drawable.bubbly, "Bubbly", Modifier.weight(0.8f), !p.lowGraphics)
+            val live = !p.lowGraphics
+            val pulse = idle(live, 1f, 1.025f, 800)
+            val title = idle(live, 0.94f, 1.08f, 700)
+            LiveLogo(live, Modifier.fillMaxWidth(0.92f))
+            Row(Modifier.fillMaxWidth().height(110.dp), verticalAlignment = Alignment.CenterVertically) {
+                Mascot(R.drawable.splashy, "Splashy", Modifier.weight(0.7f).fillMaxHeight(), live)
+                Box(Modifier.weight(1.6f).graphicsLayer { scaleX = title.value; scaleY = title.value }, contentAlignment = Alignment.Center) {
+                    Label("LET'S PLAY!", 30)
+                }
+                Mascot(R.drawable.bubbly, "Bubbly", Modifier.weight(0.7f).fillMaxHeight(), live, mirror = true)
             }
-            Label("LET'S PLAY!", 36)
-            GlossButton(Electric, play, Modifier.fillMaxWidth().heightIn(min = 130.dp)) {
+            Entrance(0, live) { GlossButton(Electric, play, Modifier.fillMaxWidth().heightIn(min = 130.dp).graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Label("SOLO ADVENTURE ▶", 26, Gold)
                     Label("Level ${p.unlocked} · ★ ${p.stars.values.sum()}", 14)
                 }
-            }
-            GlossButton(Green, friends, Modifier.fillMaxWidth().heightIn(min = 80.dp)) { Label("PLAY WITH FRIENDS", 22) }
+            } }
+            Entrance(1, live) { GlossButton(Green, friends, Modifier.fillMaxWidth().heightIn(min = 80.dp)) { Label("PLAY WITH FRIENDS", 22) } }
             val done = p.dailyDone == today
-            GlossButton(Purple, daily, Modifier.fillMaxWidth().heightIn(min = 100.dp)) {
+            Entrance(2, live) { GlossButton(Purple, daily, Modifier.fillMaxWidth().heightIn(min = 100.dp)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Label("DAILY CHALLENGE", 22)
                     Label(if (done) "Completed today. Replay for fun" else "Win 100 coins", 14)
                 }
-            }
-            GlossButton(Magenta, deep, Modifier.fillMaxWidth().heightIn(min = 100.dp)) {
+            } }
+            Entrance(3, live) { GlossButton(Magenta, deep, Modifier.fillMaxWidth().heightIn(min = 100.dp)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Label("DEEP TUBES: 10 LAYERS", 20)
                     Label(if (p.deepDone == today) "Completed today. Replay for fun" else "Win 150 coins", 14)
                 }
-            }
+            } }
             val claimed = p.lastLogin >= today
-            GlossButton(Green, reward, Modifier.fillMaxWidth(), enabled = !claimed) {
+            Entrance(4, live) { GlossButton(Green, reward, Modifier.fillMaxWidth(), enabled = !claimed) {
                 Label(if (claimed) "Daily reward claimed · ${p.streak} day streak" else "Claim daily reward")
-            }
+            } }
             Label("Every drop counts. Every second matters!", 16, Gold)
         }
     }

@@ -6,7 +6,7 @@ import android.media.SoundPool
 import app.waterrush.gamev1.R
 
 enum class Sfx(val res: Int) {
-    SELECT(R.raw.select), POUR(R.raw.pour), INVALID(R.raw.invalid), WIN(R.raw.win), SPARKLE(R.raw.sparkle), CHEER(R.raw.cheer), YAY(R.raw.yay)
+    SELECT(R.raw.select), POUR(R.raw.pour), INVALID(R.raw.invalid), WIN(R.raw.win), SPARKLE(R.raw.sparkle), CHEER(R.raw.cheer), YAY(R.raw.yay), CLAP(R.raw.clap)
 }
 
 class Sound(context: Context) {
