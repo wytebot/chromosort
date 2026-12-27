@@ -12,14 +12,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 
 @Composable
-fun LegalDialog(page: String, close: () -> Unit) = AlertDialog(
-    onDismissRequest = close,
-    confirmButton = { TextButton(close) { Text("Close") } },
-    text = {
+fun LegalDialog(page: String, close: () -> Unit) =
+    GameDialog(if (page == "privacy") "Privacy Policy" else "Terms of Use", close, "Close", close) {
         AndroidView(
             factory = { WebView(it).apply { webViewClient = WebViewClient(); loadUrl("file:///android_asset/$page.html") } },
-            modifier = Modifier.fillMaxWidth().height(420.dp),
+            modifier = Modifier.fillMaxWidth().height(380.dp),
             onRelease = { it.destroy() },
         )
-    },
-)
+    }

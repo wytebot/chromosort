@@ -25,6 +25,7 @@ data class Progress(
     val vibrate: Boolean = true,
     val lowGraphics: Boolean = false,
     val symbols: Boolean = false,
+    val showBaby: Boolean = true,
     val lastLogin: Long = 0,
     val streak: Int = 0,
     val dailyDone: Long = 0,
@@ -44,6 +45,7 @@ private object K {
     val vibrate = booleanPreferencesKey("vibrate")
     val low = booleanPreferencesKey("low")
     val symbols = booleanPreferencesKey("symbols")
+    val showBaby = booleanPreferencesKey("showBaby")
     val lastLogin = longPreferencesKey("lastLogin")
     val streak = intPreferencesKey("streak")
     val daily = longPreferencesKey("daily")
@@ -81,6 +83,7 @@ class Store(private val context: Context) {
         vibrate = p[K.vibrate] ?: true,
         lowGraphics = p[K.low] ?: weakPhone,
         symbols = p[K.symbols] ?: false,
+        showBaby = p[K.showBaby] ?: true,
         lastLogin = p[K.lastLogin] ?: 0,
         streak = p[K.streak] ?: 0,
         dailyDone = p[K.daily] ?: 0,
@@ -101,6 +104,7 @@ class Store(private val context: Context) {
             p[K.vibrate] = n.vibrate
             p[K.low] = n.lowGraphics
             p[K.symbols] = n.symbols
+            p[K.showBaby] = n.showBaby
             p[K.lastLogin] = n.lastLogin
             p[K.streak] = n.streak
             p[K.daily] = n.dailyDone

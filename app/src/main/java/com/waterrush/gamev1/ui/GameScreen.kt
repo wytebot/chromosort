@@ -93,15 +93,17 @@ fun GameScreen(vm: GameViewModel, p: Progress, ads: Ads, exit: () -> Unit, banne
             }
             Label(vm.message ?: if (vm.thinking) "Thinking…" else banner ?: " ", 14, Gold)
             // Its own strip above the tubes, so the baby never covers them.
-            Baby(cheer, Modifier.height(if (LocalConfiguration.current.screenHeightDp < 760) 60.dp else 92.dp))
-            Spacer(Modifier.height(6.dp))
+            if (p.showBaby) {
+                Baby(cheer, Modifier.height(if (LocalConfiguration.current.screenHeightDp < 760) 60.dp else 92.dp))
+                Spacer(Modifier.height(6.dp))
+            }
             TubeBoard(vm, game.board, p.symbols, p.lowGraphics, Modifier.fillMaxWidth().weight(1f)) { cheer++ }
             Row(Modifier.fillMaxWidth().height(72.dp), Arrangement.spacedBy(6.dp)) {
                 val m = Modifier.weight(1f).fillMaxHeight()
-                GlossButton(Electric, vm::undo, m, game.moves > 0) { Column(horizontalAlignment = Alignment.CenterHorizontally) { GameIcon(R.drawable.ic_undo, null); Label("UNDO", 14) } }
-                GlossButton(Green, vm::restart, m) { Column(horizontalAlignment = Alignment.CenterHorizontally) { GameIcon(R.drawable.ic_restart, null); Label("RESTART", 14) } }
-                if (!vm.race) GlossButton(Gold, { vm.requestHint() }, m, !vm.thinking) { Column(horizontalAlignment = Alignment.CenterHorizontally) { GameIcon(R.drawable.ic_hint, null, Navy); Label(if (vm.hintKey !in p.hintsUsed) "FREE" else "$HINT_COST", 14, Navy) } }
-                if (!vm.race) GlossButton(Purple, { vm.extraTube() }, m, !game.extraTube) { Column(horizontalAlignment = Alignment.CenterHorizontally) { GameIcon(R.drawable.ic_tube, null); Label("$TUBE_COST", 14) } }
+                GlossButton(Electric, { vm.undo() }, m, game.moves > 0) { Column(horizontalAlignment = Alignment.CenterHorizontally) { GameIcon(R.drawable.ic_undo, null); Label(if (vm.race) "UNDO" else "1 AD", 14) } }
+                GlossButton(Green, vm::restart, m) { Column(horizontalAlignment = Alignment.CenterHorizontally) { GameIcon(R.drawable.ic_restart, null); Label("RESTART", 12) } }
+                if (!vm.race) GlossButton(Gold, { vm.requestHint() }, m, !vm.thinking) { Column(horizontalAlignment = Alignment.CenterHorizontally) { GameIcon(R.drawable.ic_hint, null, Navy); Label("1 AD", 14, Navy) } }
+                if (!vm.race) GlossButton(Purple, { vm.extraTube() }, m, !game.extraTube) { Column(horizontalAlignment = Alignment.CenterHorizontally) { GameIcon(R.drawable.ic_tube, null); Label(if (TUBE_ADS - vm.tubeAds == 1) "1 AD" else "${TUBE_ADS - vm.tubeAds} ADS", 14) } }
             }
             Panel(Modifier.fillMaxWidth()) {
                 Label("Moves ${game.moves}" + (level.moveLimit?.let { " / $it" } ?: ""))
@@ -114,58 +116,52 @@ fun GameScreen(vm: GameViewModel, p: Progress, ads: Ads, exit: () -> Unit, banne
         if (win != null && finaleReady && !celebrated) {
             Celebration(win.stars) { celebrated = true }
         } else if (win != null && finaleReady) {
-            AlertDialog(
-                onDismissRequest = { leave(exit) },
-                // Back closes it; a stray tap outside does not.
-                properties = DialogProperties(dismissOnClickOutside = false),
-                title = { Text("Sorted!  " + "★".repeat(win.stars) + "☆".repeat(3 - win.stars)) },
-                text = {
-                    Column {
-                        Text("${game.moves} moves in ${clock(vm.seconds)}\n+${if (vm.doubled) win.coins * 2 else win.coins} coins")
-                        if (win.coins > 0 && !vm.doubled && ads.rewardedReady) {
-                            TextButton({ ads.showRewarded(vm::doubleCoins) }) { Text("Watch video: double coins") }
-                        }
-                    }
-                },
-                confirmButton = {
-                    if (level.number in 1 until Levels.COUNT) TextButton({ leave { vm.open(level.number + 1) } }) { Text("Next level") }
-                    else TextButton({ leave(exit) }) { Text("Done") }
-                },
-                dismissButton = {
-                    Row {
-                        TextButton({ leave { vm.restart() } }) { Text("Replay") }
-                        TextButton({ leave(exit) }) { Text("Exit") }
-                    }
-                },
+            WinDialog(
+                stars = win.stars,
+                moves = game.moves,
+                time = clock(vm.seconds),
+                coins = if (vm.doubled) win.coins * 2 else win.coins,
+                double = if (win.coins > 0 && !vm.doubled && ads.rewardedReady) ({ ads.showRewarded(vm::doubleCoins) }) else null,
+                next = if (level.number in 1 until Levels.COUNT) ({ leave { vm.open(level.number + 1) } }) else null,
+                replay = { leave { vm.restart() } },
+                exit = { leave(exit) },
             )
         } else if (vm.offer != null) {
             val reward = vm.offer
-            AlertDialog(
-                onDismissRequest = { vm.offer = null },
-                title = { Text("Not enough coins") },
-                text = {
-                    Text(
-                        if (!ads.rewardedReady) "No video is available right now. Try again shortly."
-                        else if (reward == Reward.HINT) "Watch a video for a free hint?"
-                        else "Watch a video for a free extra tube?",
-                    )
+            GameDialog(
+                title = when (reward) { Reward.UNDO -> "Undo"; Reward.HINT -> "Hint"; else -> "Extra bottle" },
+                dismiss = { vm.offer = null },
+                primary = "Watch",
+                primaryEnabled = ads.rewardedReady,
+                onPrimary = {
+                    vm.offer = null
+                    ads.showRewarded {
+                        when (reward) {
+                            Reward.UNDO -> vm.undo(true)
+                            Reward.HINT -> vm.requestHint(true)
+                            else -> vm.extraTube(true)
+                        }
+                    }
                 },
-                confirmButton = {
-                    TextButton({
-                        vm.offer = null
-                        ads.showRewarded { if (reward == Reward.HINT) vm.requestHint(true) else vm.extraTube(true) }
-                    }, enabled = ads.rewardedReady) { Text("Watch") }
-                },
-                dismissButton = { TextButton({ vm.offer = null; ads.preload() }) { Text("No thanks") } },
-            )
+                secondary = "No thanks",
+                onSecondary = { vm.offer = null; ads.preload() },
+            ) {
+                Label(
+                    if (!ads.rewardedReady) "No video is available right now. Try again shortly."
+                    else if (reward == Reward.UNDO) "Watch 1 video to undo your last move?"
+                    else if (reward == Reward.HINT) "Watch 1 video for a hint?"
+                    else "Watch video ${vm.tubeAds + 1} of $TUBE_ADS for an extra bottle?",
+                )
+            }
         } else if (paused && win == null) {
-            AlertDialog(
-                onDismissRequest = { paused = false },
-                title = { Text(if (vm.race) "Leave the race?" else "Paused") },
-                text = { Text(if (vm.race) "The clock keeps running." else "Your puzzle is saved.") },
-                confirmButton = { TextButton({ paused = false }) { Text("Resume") } },
-                dismissButton = { TextButton({ vm.pause(); exit() }) { Text("Exit") } },
-            )
+            GameDialog(
+                title = if (vm.race) "Leave the race?" else "Paused",
+                dismiss = { paused = false },
+                primary = "Resume",
+                onPrimary = { paused = false },
+                secondary = "Exit",
+                onSecondary = { vm.pause(); exit() },
+            ) { Label(if (vm.race) "The clock keeps running." else "Your puzzle is saved.") }
         }
     }
 }

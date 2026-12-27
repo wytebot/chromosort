@@ -90,7 +90,7 @@ private fun Big(text: String, enabled: Boolean = true, onClick: () -> Unit) =
 
 @Composable
 private fun NameField(name: String, change: (String) -> Unit) =
-    OutlinedTextField(name, { change(it.take(16)) }, Modifier.fillMaxWidth(), label = { Text("Your name") }, singleLine = true)
+    GameField(name, "Your name") { change(it.take(16)) }
 
 @Composable
 private fun HostSetup(rooms: RoomViewModel, name: String, setName: (String) -> Unit) {
@@ -98,14 +98,12 @@ private fun HostSetup(rooms: RoomViewModel, name: String, setName: (String) -> U
     var max by rememberSaveable { mutableIntStateOf(4) }
     Label("HOST SETUP", 26, Gold)
     NameField(name, setName)
-    OutlinedTextField(
-        if (level == 0) "" else level.toString(),
-        { level = (it.filter(Char::isDigit).take(4).toIntOrNull() ?: 0).coerceAtMost(Levels.COUNT) },
-        Modifier.fillMaxWidth(), label = { Text("Level (1 to ${Levels.COUNT})") }, singleLine = true,
-    )
+    GameField(if (level == 0) "" else level.toString(), "Level (1 to ${Levels.COUNT})", number = true) {
+        level = (it.filter(Char::isDigit).take(4).toIntOrNull() ?: 0).coerceAtMost(Levels.COUNT)
+    }
     Label("Max players")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(2, 4, 6, 8).forEach { FilterChip(max == it, { max = it }, { Text("$it") }) }
+        listOf(2, 4, 6, 8).forEach { GameChip("$it", max == it) { max = it } }
     }
     Big("CREATE ROOM", name.isNotBlank() && level > 0 && !rooms.busy) { rooms.host(name.trim(), level, max) }
 }
@@ -115,10 +113,7 @@ private fun JoinSetup(rooms: RoomViewModel, name: String, setName: (String) -> U
     var code by rememberSaveable { mutableStateOf("") }
     Label("JOIN A ROOM", 26, Gold)
     NameField(name, setName)
-    OutlinedTextField(
-        code, { code = it.uppercase().filter(Char::isLetterOrDigit).take(6) },
-        Modifier.fillMaxWidth(), label = { Text("Room code") }, singleLine = true,
-    )
+    GameField(code, "Room code") { code = it.uppercase().filter(Char::isLetterOrDigit).take(6) }
     Big("JOIN", name.isNotBlank() && code.length == 6 && !rooms.busy) { rooms.join(code, name.trim()) }
 }
 

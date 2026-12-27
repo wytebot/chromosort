@@ -14,11 +14,10 @@ import java.time.LocalDate
 data class Pour(val move: Move, val before: Board, val amount: Int)
 data class Win(val stars: Int, val coins: Int)
 
-const val HINT_COST = 30
-const val TUBE_COST = 100
+const val TUBE_ADS = 2
 
-/** What a rewarded video can buy when coins run out. */
-enum class Reward { HINT, TUBE }
+/** Helps that are paid for with rewarded videos. */
+enum class Reward { UNDO, HINT, TUBE }
 
 class GameViewModel(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
@@ -36,6 +35,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var thinking by mutableStateOf(false); private set
     var offer by mutableStateOf<Reward?>(null)
     var doubled by mutableStateOf(false); private set
+    var tubeAds by mutableIntStateOf(0); private set
     private var day = 0L
     private var job: Job? = null
 
@@ -47,7 +47,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         this.race = race
         job?.cancel()
         level = null; game = null; selected = null; pour = null; hint = null
-        win = null; message = null; seconds = 0; thinking = false; offer = null; doubled = false
+        win = null; message = null; seconds = 0; thinking = false; offer = null; doubled = false; tubeAds = 0
         day = if (number <= 0) today else 0
         job = viewModelScope.launch {
             val l = withContext(Dispatchers.Default) {
@@ -126,8 +126,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun undo() {
-        if (pour != null || win != null) return
+    /** Undo is free in races, where watching a video would cost race time. */
+    fun undo(watched: Boolean = false) {
+        if (pour != null || win != null || (game?.moves ?: 0) == 0) return
+        if (!watched && !race) { offer = Reward.UNDO; return }
         game = game?.undo(); selected = null; hint = null; message = null; save()
     }
 
@@ -140,38 +142,28 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         selected = null; hint = null; message = null; pour = null; if (!race) seconds = 0; save()
     }
 
-    fun requestHint(free: Boolean = false) {
+    fun requestHint(watched: Boolean = false) {
         val g = game ?: return
-        if (thinking || pour != null || win != null) return
-        if (!free && !hintIsFree && progress.value.coins < HINT_COST) { offer = Reward.HINT; return }
+        if (race || thinking || pour != null || win != null || hint != null) return
+        if (!watched) { offer = Reward.HINT; return }
         thinking = true
         job = viewModelScope.launch {
             val m = withContext(Dispatchers.Default) { Solver.hint(g.board) }
             thinking = false
             if (game != g) return@launch
             if (m == null) message = "Couldn't find a solution: try undo or restart"
-            else {
-                hint = m
-                val key = hintKey
-                edit {
-                    if (free) it.copy(hintsUsed = it.hintsUsed + key)
-                    else if (key in it.hintsUsed) it.copy(coins = maxOf(0, it.coins - HINT_COST))
-                    else it.copy(hintsUsed = it.hintsUsed + key)
-                }
-            }
+            else hint = m
         }
     }
 
-    val hintKey get() = "${level?.number}:$day"
-    val hintIsFree get() = hintKey !in progress.value.hintsUsed
-
-    fun extraTube(free: Boolean = false) {
+    fun extraTube(watched: Boolean = false) {
         val g = game ?: return
-        if (pour != null || win != null) return
+        if (race || pour != null || win != null) return
         if (g.extraTube) { message = "Only one extra tube per attempt"; return }
-        if (!free && progress.value.coins < TUBE_COST) { offer = Reward.TUBE; return }
+        if (watched) tubeAds++
+        if (tubeAds < TUBE_ADS) { offer = Reward.TUBE; return }
+        tubeAds = 0
         game = g.addTube(); hint = null; message = null; save()
-        if (!free) edit { it.copy(coins = it.coins - TUBE_COST) }
     }
 
     fun doubleCoins() {

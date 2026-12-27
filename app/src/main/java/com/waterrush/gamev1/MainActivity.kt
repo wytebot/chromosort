@@ -62,10 +62,7 @@ private fun App(vm: GameViewModel, ads: Ads) {
         screen == "settings" -> Settings(p, vm::edit) { screen = "lobby" }
         else -> GameScreen(vm, p, ads, { screen = if (number <= 0) "lobby" else "levels" })
     }
-    if (help) AlertDialog(
-        onDismissRequest = { help = false },
-        title = { Text("How to play") },
-        text = { Text("Tap a tube, then another, or drag between them. You can pour onto the same colour or into an empty tube. Fill each tube with a single colour to win.") },
-        confirmButton = { TextButton({ help = false }) { Text("Got it") } },
-    )
+    if (help) GameDialog("How to play", { help = false }, "Got it", { help = false }) {
+        Label("Tap a tube, then another, or drag between them. You can pour onto the same colour or into an empty tube. Fill each tube with a single colour to win.")
+    }
 }

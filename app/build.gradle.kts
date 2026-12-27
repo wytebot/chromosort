@@ -2,8 +2,16 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
-    // id("com.google.gms.google-services") // off until google-services.json is ready
+    id("com.google.gms.google-services")
 }
+
+// google-services.json lives in the project root. The Google Services plugin only
+// looks inside app/, so it is copied there on every Gradle run.
+val rootGoogleServices = rootProject.file("google-services.json")
+if (!rootGoogleServices.isFile) {
+    throw GradleException("Missing google-services.json: put it in the project root (${rootProject.projectDir}).")
+}
+rootGoogleServices.copyTo(file("google-services.json"), overwrite = true)
 
 android {
     namespace = "com.waterrush.gamev1"
@@ -11,13 +19,22 @@ android {
     defaultConfig {
         applicationId = "com.waterrush.gamev1"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
         buildConfigField("boolean", "TEST_ADS", "true")
     }
+    // Release signing comes from the environment, so no key or password is in the repo.
+    val keystore = System.getenv("KEYSTORE_FILE")
+    if (keystore != null) signingConfigs.create("release") {
+        storeFile = file(keystore)
+        storePassword = System.getenv("KEYSTORE_PASSWORD")
+        keyAlias = System.getenv("KEY_ALIAS")
+        keyPassword = System.getenv("KEY_PASSWORD")
+    }
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             buildConfigField("boolean", "TEST_ADS", "false")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
@@ -25,6 +42,7 @@ android {
         // Optimised like a release, signed with the debug key so it installs directly.
         create("fast") {
             initWith(getByName("release"))
+            matchingFallbacks += "release"
             buildConfigField("boolean", "TEST_ADS", "true")
             signingConfig = signingConfigs.getByName("debug")
         }
