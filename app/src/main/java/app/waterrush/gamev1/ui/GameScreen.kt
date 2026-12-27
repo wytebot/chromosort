@@ -97,7 +97,11 @@ fun GameScreen(vm: GameViewModel, p: Progress, ads: Ads, exit: () -> Unit, banne
                 Baby(cheer, Modifier.height(if (LocalConfiguration.current.screenHeightDp < 760) 60.dp else 92.dp))
                 Spacer(Modifier.height(6.dp))
             }
-            TubeBoard(vm, game.board, p.symbols, p.lowGraphics, Modifier.fillMaxWidth().weight(1f)) { cheer++ }
+            TubeBoard(vm, game.board, p.symbols, p.lowGraphics, Modifier.fillMaxWidth().weight(1f)) {
+                cheer++
+                // Claps start with the baby's hops. A winning pour claps in the celebration instead.
+                if (p.showBaby && (vm.game?.won != true || p.lowGraphics)) vm.sound.play(Sfx.CLAP)
+            }
             Row(Modifier.fillMaxWidth().height(72.dp), Arrangement.spacedBy(6.dp)) {
                 val m = Modifier.weight(1f).fillMaxHeight()
                 GlossButton(Electric, { vm.undo() }, m, game.moves > 0) { Column(horizontalAlignment = Alignment.CenterHorizontally) { GameIcon(R.drawable.ic_undo, null); Label(if (vm.race) "UNDO" else "1 AD", 14) } }
@@ -114,6 +118,7 @@ fun GameScreen(vm: GameViewModel, p: Progress, ads: Ads, exit: () -> Unit, banne
         val win = vm.win
         var celebrated by remember(win) { mutableStateOf(p.lowGraphics) }
         if (win != null && finaleReady && !celebrated) {
+            LaunchedEffect(Unit) { vm.sound.play(Sfx.CLAP) }
             Celebration(win.stars) { celebrated = true }
         } else if (win != null && finaleReady) {
             WinDialog(
