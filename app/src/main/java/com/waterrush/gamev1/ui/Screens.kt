@@ -119,14 +119,7 @@ fun LevelSelect(p: Progress, back: () -> Unit, open: (Int) -> Unit) {
                     for (row in 0 until 5) Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
                         for (col in 0 until 4) {
                             val n = page * 20 + row * 4 + col + 1
-                            val open_ = n <= p.unlocked
-                            val s = p.stars[n] ?: 0
-                            GlossButton(if (s > 0) Turquoise else Electric, { open(n) }, Modifier.weight(1f).fillMaxHeight(), open_) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    if (open_) Label("$n", 20) else GameIcon(R.drawable.ic_lock, "Locked")
-                                    if (open_) Label("★".repeat(s) + "☆".repeat(3 - s), 14, Gold)
-                                }
-                            }
+                            LevelCard(n, p.stars[n] ?: 0, n <= p.unlocked, n == p.unlocked, Modifier.weight(1f).fillMaxHeight()) { open(n) }
                         }
                     }
                 }
@@ -158,6 +151,7 @@ fun Settings(p: Progress, edit: ((Progress) -> Progress) -> Unit, back: () -> Un
                 toggle("Vibration", p.vibrate) { x, v -> x.copy(vibrate = v) }
                 toggle("Low graphics", p.lowGraphics) { x, v -> x.copy(lowGraphics = v) }
                 toggle("Colour symbols", p.symbols) { x, v -> x.copy(symbols = v) }
+                toggle("Show baby", p.showBaby) { x, v -> x.copy(showBaby = v) }
             }
             var legal by remember { mutableStateOf<String?>(null) }
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {

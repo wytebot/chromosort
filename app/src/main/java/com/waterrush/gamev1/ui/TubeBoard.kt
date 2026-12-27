@@ -65,7 +65,7 @@ fun TubeBoard(vm: GameViewModel, board: Board, symbols: Boolean, lowGraphics: Bo
         val anim = remember(pour) { Animatable(0f) }
         LaunchedEffect(pour) {
             if (pour != null) {
-                anim.animateTo(1f, tween(if (lowGraphics) 350 else 700, easing = LinearEasing))
+                anim.animateTo(1f, tween(if (lowGraphics) 550 else 1100, easing = LinearEasing))
                 val to = pour.move.to
                 if (vm.game?.board?.let { to < it.tubes.size && it.isComplete(to) } == true) {
                     shining = to
