@@ -5,6 +5,15 @@
 2. Open the Actions tab, pick "Build APK" and wait for it to finish.
 3. Download `Chromosort-fast-apk`, unzip it and install the APK (allow installs from your browser or file manager).
 
+## Firebase config
+Put `google-services.json` in the project root, next to `settings.gradle.kts`. It must be for the
+Android package `com.waterrush.gamev1`. The build stops if it is missing. For GitHub Actions,
+commit it to the repository root.
+
+## Multiplayer setup (Firebase console)
+1. Authentication > Sign-in method: enable **Anonymous**.
+2. Firestore Database: create it, then paste `firestore.rules` into the Rules tab and publish.
+
 ## Or build locally
 Android Studio, or with JDK 17 and Android SDK 35: `./gradlew testDebugUnitTest assembleDebug`.
 Release: `./gradlew assembleRelease`, then sign with your own key using `apksigner`. Never commit the key.
@@ -19,7 +28,7 @@ Splash, lobby, 3,000 levels (classic, one-spare-tube, move limit, deep tubes up 
 daily login reward, hint, undo, restart, extra tube, tap and drag pouring, saved games, settings.
 
 ## Not built yet
-- Quick Race, Elimination, private rooms, leaderboards, profiles (need a Firebase project and server code).
+- Quick Race, Elimination, leaderboards, profiles. Private rooms are built; results are reported by each device.
 - Missions, achievements, cosmetics, ads, ambience, languages, notifications, account management.
 - Hilt and Room (progress is in DataStore for now).
 

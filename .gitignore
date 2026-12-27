@@ -2,3 +2,5 @@
 build/
 local.properties
 *.jks
+# Copied from the root by app/build.gradle.kts
+app/google-services.json

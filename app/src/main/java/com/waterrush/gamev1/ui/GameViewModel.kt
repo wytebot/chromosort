@@ -39,10 +39,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private var day = 0L
     private var job: Job? = null
 
+    var race by mutableStateOf(false); private set
     val today get() = LocalDate.now().toEpochDay()
 
     /** number 0 is the daily challenge, -1 the 10-layer challenge. */
-    fun open(number: Int) {
+    fun open(number: Int, race: Boolean = false) {
+        this.race = race
         job?.cancel()
         level = null; game = null; selected = null; pour = null; hint = null
         win = null; message = null; seconds = 0; thinking = false; offer = null; doubled = false
@@ -53,7 +55,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 else if (number == -1) Levels.deepChallenge(day * 999_983)
                 else Levels.level(number)
             }
-            val saved = progress.value.saved?.takeIf { it.level == number && it.day == day }
+            val saved = progress.value.saved?.takeIf { !race && it.level == number && it.day == day }
             val restored = saved?.let { Game.decode(it.state, l.board, l.moveLimit) }?.takeUnless { it.won }
             level = l
             game = restored ?: Game(l.board, moveLimit = l.moveLimit)
@@ -110,6 +112,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             old == 0 -> 20 + 10 * stars
             else -> 10 * maxOf(0, stars - old)
         }
+        if (race) { win = Win(stars, 0); return }
         win = Win(stars, coins)
         edit {
             it.copy(
@@ -134,7 +137,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         job?.cancel()
         thinking = false
         game = game?.restart()
-        selected = null; hint = null; message = null; pour = null; seconds = 0; save()
+        selected = null; hint = null; message = null; pour = null; if (!race) seconds = 0; save()
     }
 
     fun requestHint(free: Boolean = false) {
@@ -179,6 +182,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun save() {
+        if (race) return
         val l = level ?: return
         val g = game ?: return
         val s = SavedGame(l.number, day, g.encode(), seconds)

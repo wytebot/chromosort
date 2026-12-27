@@ -56,7 +56,8 @@ private fun App(vm: GameViewModel, ads: Ads) {
     BackHandler(screen == "levels" || screen == "settings") { screen = "lobby" }
     when {
         screen == "splash" || !p.loaded -> Splash(!p.lowGraphics) { screen = "lobby" }
-        screen == "lobby" -> Lobby(p, vm.today, { screen = "levels" }, { play(0) }, { play(-1) }, { vm.claimDailyReward() }, { screen = "settings" }, { help = true })
+        screen == "lobby" -> Lobby(p, vm.today, { screen = "levels" }, { play(0) }, { play(-1) }, { vm.claimDailyReward() }, { screen = "settings" }, { help = true }, { screen = "multi" })
+        screen == "multi" -> Multiplayer(vm, p, ads, { screen = "lobby" })
         screen == "levels" -> LevelSelect(p, { screen = "lobby" }, ::play)
         screen == "settings" -> Settings(p, vm::edit) { screen = "lobby" }
         else -> GameScreen(vm, p, ads) { screen = if (number <= 0) "lobby" else "levels" }

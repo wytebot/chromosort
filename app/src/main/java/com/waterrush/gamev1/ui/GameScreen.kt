@@ -32,7 +32,7 @@ private fun Panel(modifier: Modifier = Modifier, content: @Composable RowScope.(
 )
 
 @Composable
-fun GameScreen(vm: GameViewModel, p: Progress, ads: Ads, exit: () -> Unit) {
+fun GameScreen(vm: GameViewModel, p: Progress, ads: Ads, exit: () -> Unit, banner: String? = null) {
     LaunchedEffect(vm.level) { ads.preload() }
     fun leave(next: () -> Unit) = ads.afterLevel(next)
     var paused by remember(vm.level) { mutableStateOf(false) }
@@ -91,7 +91,7 @@ fun GameScreen(vm: GameViewModel, p: Progress, ads: Ads, exit: () -> Unit) {
                 val s = level.stars(game.moves, game.extraTube)
                 Label("★".repeat(s) + "☆".repeat(3 - s), 26, Gold)
             }
-            Label(vm.message ?: if (vm.thinking) "Thinking…" else " ", 14, Gold)
+            Label(vm.message ?: if (vm.thinking) "Thinking…" else banner ?: " ", 14, Gold)
             // Its own strip above the tubes, so the baby never covers them.
             Baby(cheer, Modifier.height(if (LocalConfiguration.current.screenHeightDp < 760) 60.dp else 92.dp))
             Spacer(Modifier.height(6.dp))
@@ -100,8 +100,8 @@ fun GameScreen(vm: GameViewModel, p: Progress, ads: Ads, exit: () -> Unit) {
                 val m = Modifier.weight(1f).fillMaxHeight()
                 GlossButton(Electric, vm::undo, m, game.moves > 0) { Column(horizontalAlignment = Alignment.CenterHorizontally) { GameIcon(R.drawable.ic_undo, null); Label("UNDO", 14) } }
                 GlossButton(Green, vm::restart, m) { Column(horizontalAlignment = Alignment.CenterHorizontally) { GameIcon(R.drawable.ic_restart, null); Label("RESTART", 14) } }
-                GlossButton(Gold, { vm.requestHint() }, m, !vm.thinking) { Column(horizontalAlignment = Alignment.CenterHorizontally) { GameIcon(R.drawable.ic_hint, null, Navy); Label(if (vm.hintKey !in p.hintsUsed) "FREE" else "$HINT_COST", 14, Navy) } }
-                GlossButton(Purple, { vm.extraTube() }, m, !game.extraTube) { Column(horizontalAlignment = Alignment.CenterHorizontally) { GameIcon(R.drawable.ic_tube, null); Label("$TUBE_COST", 14) } }
+                if (!vm.race) GlossButton(Gold, { vm.requestHint() }, m, !vm.thinking) { Column(horizontalAlignment = Alignment.CenterHorizontally) { GameIcon(R.drawable.ic_hint, null, Navy); Label(if (vm.hintKey !in p.hintsUsed) "FREE" else "$HINT_COST", 14, Navy) } }
+                if (!vm.race) GlossButton(Purple, { vm.extraTube() }, m, !game.extraTube) { Column(horizontalAlignment = Alignment.CenterHorizontally) { GameIcon(R.drawable.ic_tube, null); Label("$TUBE_COST", 14) } }
             }
             Panel(Modifier.fillMaxWidth()) {
                 Label("Moves ${game.moves}" + (level.moveLimit?.let { " / $it" } ?: ""))
@@ -161,8 +161,8 @@ fun GameScreen(vm: GameViewModel, p: Progress, ads: Ads, exit: () -> Unit) {
         } else if (paused && win == null) {
             AlertDialog(
                 onDismissRequest = { paused = false },
-                title = { Text("Paused") },
-                text = { Text("Your puzzle is saved.") },
+                title = { Text(if (vm.race) "Leave the race?" else "Paused") },
+                text = { Text(if (vm.race) "The clock keeps running." else "Your puzzle is saved.") },
                 confirmButton = { TextButton({ paused = false }) { Text("Resume") } },
                 dismissButton = { TextButton({ vm.pause(); exit() }) { Text("Exit") } },
             )

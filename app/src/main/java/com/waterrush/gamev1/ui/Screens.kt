@@ -57,7 +57,7 @@ fun Splash(animate: Boolean, done: () -> Unit) {
 }
 
 @Composable
-fun Lobby(p: Progress, today: Long, play: () -> Unit, daily: () -> Unit, deep: () -> Unit, reward: () -> Unit, settings: () -> Unit, help: () -> Unit) {
+fun Lobby(p: Progress, today: Long, play: () -> Unit, daily: () -> Unit, deep: () -> Unit, reward: () -> Unit, settings: () -> Unit, help: () -> Unit, friends: () -> Unit) {
     Backdrop(!p.lowGraphics) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -80,6 +80,7 @@ fun Lobby(p: Progress, today: Long, play: () -> Unit, daily: () -> Unit, deep: (
                     Label("Level ${p.unlocked} · ★ ${p.stars.values.sum()}", 14)
                 }
             }
+            GlossButton(Green, friends, Modifier.fillMaxWidth().heightIn(min = 80.dp)) { Label("PLAY WITH FRIENDS", 22) }
             val done = p.dailyDone == today
             GlossButton(Purple, daily, Modifier.fillMaxWidth().heightIn(min = 100.dp)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
