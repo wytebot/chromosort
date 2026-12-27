@@ -16,8 +16,8 @@ data class Win(val stars: Int, val coins: Int)
 
 const val TUBE_ADS = 2
 
-/** Helps that are paid for with rewarded videos. */
-enum class Reward { UNDO, HINT, TUBE }
+/** Helps that are paid for with rewarded videos, or with [price] coins. */
+enum class Reward(val price: Int) { UNDO(30), HINT(60), TUBE(150) }
 
 class GameViewModel(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
@@ -142,7 +142,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         selected = null; hint = null; message = null; pour = null; if (!race) seconds = 0; save()
     }
 
-    fun requestHint(watched: Boolean = false) {
+    /** [cost] coins are taken only once a hint has actually been found. */
+    fun requestHint(watched: Boolean = false, cost: Int = 0) {
         val g = game ?: return
         if (race || thinking || pour != null || win != null || hint != null) return
         if (!watched) { offer = Reward.HINT; return }
@@ -152,7 +153,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             thinking = false
             if (game != g) return@launch
             if (m == null) message = "Couldn't find a solution: try undo or restart"
-            else hint = m
+            else {
+                hint = m
+                if (cost > 0) spend(cost)
+            }
         }
     }
 
@@ -165,6 +169,23 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         tubeAds = 0
         game = g.addTube(); hint = null; message = null; save()
     }
+
+    /** Pays for a help with coins instead of videos. */
+    fun buy(reward: Reward) {
+        val g = game ?: return
+        if (race || pour != null || win != null || progress.value.coins < reward.price) return
+        when (reward) {
+            Reward.UNDO -> if (g.moves > 0) { undo(true); spend(reward.price) }
+            Reward.HINT -> requestHint(true, reward.price)
+            Reward.TUBE -> if (!g.extraTube) {
+                tubeAds = 0
+                game = g.addTube(); hint = null; message = null; save()
+                spend(reward.price)
+            }
+        }
+    }
+
+    private fun spend(amount: Int) = edit { it.copy(coins = (it.coins - amount).coerceAtLeast(0)) }
 
     fun doubleCoins() {
         val w = win ?: return

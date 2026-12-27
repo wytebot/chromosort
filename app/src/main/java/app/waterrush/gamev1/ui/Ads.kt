@@ -1,7 +1,6 @@
 package app.waterrush.gamev1.ui
 
 import android.app.Activity
-import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,7 +11,6 @@ import com.startapp.sdk.adsbase.adlisteners.AdEventListener
 import com.startapp.sdk.adsbase.adlisteners.VideoListener
 
 private const val LEVELS_PER_AD = 3
-private const val MIN_GAP_MS = 120_000L
 
 /** One preloaded rewarded video and one interstitial. Each Start.io instance is shown once. */
 class Ads(private val activity: Activity) {
@@ -21,7 +19,6 @@ class Ads(private val activity: Activity) {
     private var loadingRewarded = false
     private var loadingInterstitial = false
     private var finished = 0
-    private var lastAd = SystemClock.elapsedRealtime()
 
     var rewardedReady by mutableStateOf(false)
         private set
@@ -52,7 +49,6 @@ class Ads(private val activity: Activity) {
         rewardedReady = false
         ad.setVideoListener(object : VideoListener {
             override fun onVideoCompleted() {
-                lastAd = SystemClock.elapsedRealtime()
                 finished = 0
                 reward()
             }
@@ -60,17 +56,16 @@ class Ads(private val activity: Activity) {
         ad.showAd(after {})
     }
 
-    /** Between levels only: every third finished level, at least two minutes apart. */
+    /** Between levels only: after every third finished level. */
     fun afterLevel(next: () -> Unit) {
         finished++
         val ad = interstitial
-        if (ad == null || finished < LEVELS_PER_AD || SystemClock.elapsedRealtime() - lastAd < MIN_GAP_MS) {
+        if (ad == null || finished < LEVELS_PER_AD) {
             preload()
             return next()
         }
         interstitial = null
         finished = 0
-        lastAd = SystemClock.elapsedRealtime()
         ad.showAd(after(next))
     }
 

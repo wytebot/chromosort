@@ -127,7 +127,7 @@ fun GameScreen(vm: GameViewModel, p: Progress, ads: Ads, exit: () -> Unit, banne
                 exit = { leave(exit) },
             )
         } else if (vm.offer != null) {
-            val reward = vm.offer
+            val reward = vm.offer ?: return@Backdrop
             GameDialog(
                 title = when (reward) { Reward.UNDO -> "Undo"; Reward.HINT -> "Hint"; else -> "Extra bottle" },
                 dismiss = { vm.offer = null },
@@ -152,6 +152,10 @@ fun GameScreen(vm: GameViewModel, p: Progress, ads: Ads, exit: () -> Unit, banne
                     else if (reward == Reward.HINT) "Watch 1 video for a hint?"
                     else "Watch video ${vm.tubeAds + 1} of $TUBE_ADS for an extra bottle?",
                 )
+                GlossButton(Gold, { vm.offer = null; vm.buy(reward) }, Modifier.fillMaxWidth(), enabled = p.coins >= reward.price) {
+                    Label("USE ${reward.price} COINS", 16, Navy)
+                }
+                Label("You have ${p.coins} coins", 14, Gold)
             }
         } else if (paused && win == null) {
             GameDialog(
