@@ -14,7 +14,7 @@ if (!rootGoogleServices.isFile) {
 rootGoogleServices.copyTo(file("google-services.json"), overwrite = true)
 
 android {
-    namespace = "com.waterrush.gamev1"
+    namespace = "app.waterrush.gamev1"
     compileSdk = 36
     defaultConfig {
         applicationId = "app.waterrush.gamev1"
