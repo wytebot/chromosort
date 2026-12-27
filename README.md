@@ -7,7 +7,7 @@
 
 ## Firebase config
 Put `google-services.json` in the project root, next to `settings.gradle.kts`. It must be for the
-Android package `com.waterrush.gamev1`. The build stops if it is missing. For GitHub Actions,
+Android package `app.waterrush.gamev1`. The build stops if it is missing. For GitHub Actions,
 commit it to the repository root.
 
 ## Multiplayer setup (Firebase console)
