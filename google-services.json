@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "691869589956",
+    "project_id": "chromosort-39eec",
+    "storage_bucket": "chromosort-39eec.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:691869589956:android:b9c0bab95382de23e9c491",
+        "android_client_info": {
+          "package_name": "app.waterrush.gamev1"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "691869589956-ghuv8l0dpfpclbnhs3fpu9i9juf2jk6u.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA6NkufVMOQDp-U_umjbULHTYBGfb_9XhQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "691869589956-ghuv8l0dpfpclbnhs3fpu9i9juf2jk6u.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
