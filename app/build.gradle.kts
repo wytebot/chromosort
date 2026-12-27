@@ -2,20 +2,12 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
-    id("com.google.gms.google-services")
+    // id("com.google.gms.google-services") // off until google-services.json is ready
 }
-
-// google-services.json lives in the project root. The Google Services plugin only
-// looks inside app/, so it is copied there on every Gradle run.
-val rootGoogleServices = rootProject.file("google-services.json")
-if (!rootGoogleServices.isFile) {
-    throw GradleException("Missing google-services.json: put it in the project root (${rootProject.projectDir}).")
-}
-rootGoogleServices.copyTo(file("google-services.json"), overwrite = true)
 
 android {
     namespace = "com.waterrush.gamev1"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.waterrush.gamev1"
         minSdk = 26
