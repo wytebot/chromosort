@@ -30,7 +30,10 @@ class RoomViewModel : ViewModel() {
     private fun fail(e: Exception) { busy = false; error = e.message ?: "Something went wrong" }
 
     private fun signedIn(then: () -> Unit) {
-        busy = true; error = null
+        error = null
+        // Without google-services.json there is no Firebase app, and getInstance() throws.
+        if (runCatching { auth }.isFailure) { error = "Multiplayer isn't set up yet"; return }
+        busy = true
         if (auth.currentUser != null) then()
         else auth.signInAnonymously().addOnSuccessListener { then() }.addOnFailureListener(::fail)
     }
