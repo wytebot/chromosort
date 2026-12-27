@@ -60,7 +60,7 @@ private fun App(vm: GameViewModel, ads: Ads) {
         screen == "multi" -> Multiplayer(vm, p, ads, { screen = "lobby" })
         screen == "levels" -> LevelSelect(p, { screen = "lobby" }, ::play)
         screen == "settings" -> Settings(p, vm::edit) { screen = "lobby" }
-        else -> GameScreen(vm, p, ads) { screen = if (number <= 0) "lobby" else "levels" }
+        else -> GameScreen(vm, p, ads, { screen = if (number <= 0) "lobby" else "levels" })
     }
     if (help) AlertDialog(
         onDismissRequest = { help = false },
