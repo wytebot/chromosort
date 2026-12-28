@@ -107,8 +107,7 @@ class EngineTest {
     }
 
     @Test fun specialChallengesAreHarderThanTheirNeighbours() {
-        val moveLimit = Levels.level(500)
-        assertEquals(Category.MOVE_LIMIT, moveLimit.category)
+        val moveLimit = Levels.level((500..600).first { Levels.categoryOf(it) == Category.MOVE_LIMIT })
         assertTrue(moveLimit.moveLimit!! >= moveLimit.par)
         assertTrue(Levels.deepChallenge(1).par > 45)
     }
@@ -141,13 +140,104 @@ class EngineTest {
 
     @Test fun generationIsDeterministic() = assertEquals(Levels.level(500), Levels.level(500))
 
+    @Test fun firstThreeLevelsAreClassicThenEveryFourthAndLaterEveryThirdIsSpecial() {
+        for (n in 1..3) assertEquals(Category.CLASSIC, Levels.categoryOf(n))
+        assertNotEquals(Category.CLASSIC, Levels.categoryOf(4))
+        for (n in 4..199) assertEquals("level $n", n % 4 == 0, Levels.categoryOf(n) != Category.CLASSIC)
+        for (n in 200..Levels.COUNT) assertEquals("level $n", n % 3 == 0, Levels.categoryOf(n) != Category.CLASSIC)
+        assertTrue((1..19).none { Levels.categoryOf(it) == Category.DEEP })
+        assertEquals(Category.values().toSet(), (1..100).map(Levels::categoryOf).toSet())
+    }
+
+    private fun mystery() = Game(board(listOf(2, 1, 0), emptyList(), emptyList()), mystery = true)
+
+    @Test fun mysteryLayersStayRevealedThroughUndoAndReloadButNotRestart() {
+        val start = mystery()
+        assertEquals(listOf(2, 0, 0), start.hidden)
+        assertTrue(start.isHidden(0, 1))
+        assertFalse(start.isHidden(0, 2))
+        val poured = start.pour(0, 1)!!
+        assertEquals(listOf(1, 0, 0), poured.hidden)
+        val undone = poured.undo()
+        assertEquals(start.board, undone.board)
+        assertEquals(listOf(1, 0, 0), undone.hidden)
+        for (g in listOf(start, poured, undone, poured.pour(0, 2)!!, poured.addTube()))
+            assertEquals(g, Game.decode(g.encode(), start.initial, null, mystery = true))
+        assertEquals(start, undone.restart())
+    }
+
+    @Test fun sameColourBlockOnTopIsFullyVisible() =
+        assertEquals(listOf(1, 0), Game(board(listOf(1, 0, 0), emptyList()), mystery = true).hidden)
+
+    @Test fun sealedTubesOpenOnceEnoughTubesAreComplete() {
+        val b = Board(listOf(listOf(0, 0, 0), listOf(0), listOf(1, 1), emptyList()), locks = listOf(0, 0, 1, 0))
+        assertEquals(1, b.lockLeft(2))
+        assertNull(b.pour(2, 3))                       // out of a sealed tube
+        assertTrue(b.legalMoves().none { it.from == 2 || it.to == 2 })
+        val opened = b.pour(1, 0)!!
+        assertEquals(0, opened.lockLeft(2))
+        assertNotNull(opened.pour(2, 3))
+    }
+
+    @Test fun nothingPoursIntoASealedTube() =
+        assertNull(Board(listOf(listOf(0), listOf(0)), locks = listOf(0, 1)).pour(0, 1))
+
+    @Test fun sealedLevelsAreSolvedWithoutTouchingASealedTube() {
+        val levels = (4..800).filter { Levels.categoryOf(it) == Category.LOCKED }.map(Levels::level)
+        assertTrue(levels.any { l -> l.board.locks.count { it > 0 } == 2 })
+        for (l in levels) {
+            assertTrue(l.board.locks.any { it > 0 })
+            var b = l.board
+            for (m in Solver.solve(b, 20_000)!!) {
+                assertEquals(0, b.lockLeft(m.from))
+                assertEquals(0, b.lockLeft(m.to))
+                b = b.pour(m.from, m.to)!!
+            }
+            assertTrue("level ${l.number}", b.isSolved)
+        }
+    }
+
+    @Test fun strictRefusesSplittingAColourButAllowsWholeOnes() {
+        val tubes = listOf(listOf(1, 0, 0), listOf(2, 2, 0), emptyList())
+        assertNotNull(Board(tubes).pour(0, 1))
+        val strict = Board(tubes, strict = true)
+        assertNull(strict.pour(0, 1))                  // two units, one space
+        assertNotNull(strict.pour(0, 2))
+        assertNotNull(strict.pour(1, 0))               // one unit, one space
+    }
+
+    @Test fun categoryRulesReachTheBoardAndSavesKeepThem() {
+        fun first(c: Category) = Levels.level((1..100).first { Levels.categoryOf(it) == c })
+        assertTrue(first(Category.STRICT).board.strict)
+        assertNotNull(first(Category.TIMED).timeLimit)
+        assertNull(first(Category.NO_UNDO).timeLimit)
+        for (c in listOf(Category.HIDDEN, Category.LOCKED, Category.STRICT, Category.TIMED)) {
+            val level = first(c)
+            var g = level.newGame().addTime(30)
+            for (m in Solver.solve(level.board, 20_000)!!.take(4)) g = g.pour(m.from, m.to)!!
+            assertEquals(g, Game.decode(g.encode(), level.board, level.moveLimit, c == Category.HIDDEN))
+        }
+    }
+
+    @Test fun mysteryLevelsForgiveExploringMoves() {
+        val plain = Level(1, board(emptyList()), 30, Category.CLASSIC)
+        val blind = plain.copy(category = Category.HIDDEN)
+        assertEquals(2, plain.stars(36, false))
+        assertEquals(3, blind.stars(36, false))
+    }
+
     @Test fun everyOneOfThe3000LevelsIsSolvableByReplay() {
+        var slowest = 0L
         for (n in 1..Levels.COUNT) {
+            val started = System.nanoTime()
             val level = Levels.level(n)
-            var game = Game(level.board, moveLimit = level.moveLimit)
+            slowest = maxOf(slowest, (System.nanoTime() - started) / 1_000_000)
+            var game = level.newGame()
             for (m in Solver.solve(level.board, 20_000)!!) game = game.pour(m.from, m.to)!!
             assertTrue("level $n", game.won)
             assertEquals(level.par, game.moves)
         }
+        println("slowest level to build: $slowest ms")
+        assertTrue("slowest level took $slowest ms", slowest < 15_000)
     }
 }
