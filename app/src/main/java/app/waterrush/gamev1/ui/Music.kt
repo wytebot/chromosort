@@ -5,6 +5,8 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.os.Handler
+import android.os.Looper
 import app.waterrush.gamev1.R
 
 /**
@@ -17,6 +19,18 @@ class Music(private val context: Context) {
     private var visible = false
     private var focused = false
     private var volume = 0f
+    private var inFront = false
+    private val handler = Handler(Looper.getMainLooper())
+
+    // Whatever silenced the song (an ad SDK taking the sound, a loop that didn't restart),
+    // bring it back while the game is on screen and no call is going on.
+    private val watchdog = object : Runnable {
+        override fun run() {
+            val silent = player?.let { ready && !it.isPlaying } ?: true
+            if (silent && manager.mode == AudioManager.MODE_NORMAL) resume()
+            handler.postDelayed(this, 2000)
+        }
+    }
 
     private val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
@@ -34,13 +48,24 @@ class Music(private val context: Context) {
     fun show() { visible = true; update() }
     fun hide() { visible = false; update() }
 
-    /** The game is in front again, for example after an ad: ask for audio focus back. */
-    fun resume() {
+    /** An ad or another window on top means the game is not in front. */
+    fun front(isFront: Boolean) {
+        inFront = isFront
+        handler.removeCallbacks(watchdog)
+        if (inFront) {
+            resume()
+            handler.postDelayed(watchdog, 2000)
+        }
+    }
+
+    /** Asks for audio focus again if it was lost, then plays. */
+    private fun resume() {
         if (!focused) asked = false
         update()
     }
 
     fun release() {
+        handler.removeCallbacks(watchdog)
         manager.abandonAudioFocusRequest(request)
         focused = false
         player?.release()

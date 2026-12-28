@@ -15,10 +15,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
-import app.waterrush.gamev1.engine.Board
+import app.waterrush.gamev1.engine.Game
 import kotlin.math.ceil
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private val Mystery = Color(0xFF2B3559)
 
 /** Tube rectangles for any tube count, centred, in one to three rows. */
 private fun layout(count: Int, w: Float, h: Float, capacity: Int): List<Rect> {
@@ -44,7 +46,8 @@ private fun hit(rects: List<Rect>, p: Offset) =
     rects.indexOfFirst { it.inflate(it.width * 0.15f).contains(p) }.takeIf { it >= 0 }
 
 @Composable
-fun TubeBoard(vm: GameViewModel, board: Board, symbols: Boolean, lowGraphics: Boolean, modifier: Modifier, onSorted: () -> Unit) {
+fun TubeBoard(vm: GameViewModel, game: Game, symbols: Boolean, lowGraphics: Boolean, modifier: Modifier, onSorted: () -> Unit) {
+    val board = game.board
     BoxWithConstraints(modifier) {
         val density = LocalDensity.current
         val w = with(density) { maxWidth.toPx() }
@@ -104,7 +107,8 @@ fun TubeBoard(vm: GameViewModel, board: Board, symbols: Boolean, lowGraphics: Bo
                     detectDragGestures(
                         onDragStart = { p ->
                             dragFrom = hit(current, p)?.takeIf {
-                                vm.pour == null && vm.win == null && vm.game?.board?.tubes?.getOrNull(it)?.isNotEmpty() == true
+                                vm.pour == null && vm.win == null && !vm.outOfTime &&
+                                    vm.game?.board?.let { b -> b.tubes.getOrNull(it)?.isNotEmpty() == true && b.lockLeft(it) == 0 } == true
                             }
                             finger = p
                             drag = Offset.Zero
@@ -138,10 +142,12 @@ fun TubeBoard(vm: GameViewModel, board: Board, symbols: Boolean, lowGraphics: Bo
                 if (i >= board.tubes.size) continue
                 val r = rects[i]
                 var units: List<Int> = board.tubes[i]
+                var hidden = game.hidden.getOrElse(i) { 0 }
                 var amount = units.size.toFloat()
                 if (pour != null) {
                     if (i == pour.move.from) {
                         units = pour.before.tubes[i]
+                        hidden = pour.hidden.getOrElse(i) { 0 }
                         amount = units.size - pour.amount * flow
                     } else if (i == pour.move.to) {
                         amount = units.size - pour.amount * (1 - flow)
@@ -171,7 +177,11 @@ fun TubeBoard(vm: GameViewModel, board: Board, symbols: Boolean, lowGraphics: Bo
                 // Base glow stays put while the glass moves.
                 drawOval(Cyan.copy(alpha = 0.22f), Offset(r.left - r.width * 0.1f, r.bottom - r.width * 0.12f), Size(r.width * 1.2f, r.width * 0.32f))
                 translate(offset.x, offset.y) {
-                    rotate(angle, pivot) { tube(r, glasses[i], units, amount, board.capacity, outline, symbols, text) }
+                    rotate(angle, pivot) {
+                        tube(r, glasses[i], units, amount, hidden, board.capacity, outline, symbols, text)
+                        val locked = board.lockLeft(i)
+                        if (locked > 0) padlock(r, glasses[i], locked, text)
+                    }
                 }
             }
             if (pour != null && flow > 0f && flow < 1f && pour.move.to < rects.size) {
@@ -193,8 +203,13 @@ fun TubeBoard(vm: GameViewModel, board: Board, symbols: Boolean, lowGraphics: Bo
             if (i < board.tubes.size) with(density) {
                 Box(
                     Modifier.offset(r.left.toDp(), r.top.toDp()).size(r.width.toDp(), r.height.toDp()).semantics {
+                        // Only what can be seen is read out: the top colour and a count of unknown layers.
+                        val unknown = game.hidden.getOrElse(i) { 0 }
+                        val locked = board.lockLeft(i)
                         contentDescription = "Tube ${i + 1}, ${board.tubes[i].size} of ${board.capacity} full" +
-                            (board.tubes[i].lastOrNull()?.let { ", top colour ${it + 1}" } ?: "")
+                            (board.tubes[i].lastOrNull()?.let { ", top colour ${it + 1}" } ?: "") +
+                            (if (unknown > 0) ", $unknown hidden below" else "") +
+                            (if (locked > 0) ", sealed until $locked more completed" else "")
                         onClick { vm.tap(i); true }
                     },
                 )
@@ -216,22 +231,26 @@ private fun liquidHeight(units: Float, tube: Rect, capacity: Int): Float {
 /** Deep tubes get a flatter base so one layer can still fill it. */
 private fun baseRadius(tube: Rect, capacity: Int) = minOf(tube.width / 2, tube.height * 0.88f / capacity)
 
-private fun DrawScope.tube(r: Rect, glass: Path, units: List<Int>, amount: Float, capacity: Int, outline: Color?, symbols: Boolean, text: Paint) {
+private fun DrawScope.tube(r: Rect, glass: Path, units: List<Int>, amount: Float, hidden: Int, capacity: Int, outline: Color?, symbols: Boolean, text: Paint) {
     val unit = r.height * 0.88f / capacity
     drawPath(glass, Color.White.copy(alpha = 0.08f))
     clipPath(glass) {
         units.forEachIndexed { k, colour ->
             val fill = (amount - k).coerceIn(0f, 1f)
             if (fill <= 0f) return@forEachIndexed
-            val c = Liquids[colour % Liquids.size]
+            val unknown = k < hidden
+            val c = if (unknown) Mystery else Liquids[colour % Liquids.size]
             val top = r.bottom - liquidHeight(k + fill, r, capacity)
             val bottom = r.bottom - liquidHeight(k.toFloat(), r, capacity)
             drawRect(c, Offset(r.left, top), Size(r.width, bottom - top + 1f))
             // Surface highlight sits inside the top layer so it doesn't make that colour taller.
             if (amount <= k + 1) drawOval(lerp(c, Color.White, 0.28f), Offset(r.left, top), Size(r.width, r.width * 0.12f))
-            if (symbols && fill > 0.6f) {
+            // A thin line keeps frosted layers countable.
+            if (unknown) drawLine(Color.White.copy(alpha = 0.25f), Offset(r.left, top), Offset(r.right, top), 1.dp.toPx())
+            if ((unknown || symbols) && fill > 0.6f) {
                 text.textSize = unit * 0.5f
-                drawContext.canvas.nativeCanvas.drawText("ABCDEFGHIJKL"[colour % 12].toString(), r.center.x, top + unit * 0.68f, text)
+                val mark = if (unknown) "?" else "ABCDEFGHIJKL"[colour % 12].toString()
+                drawContext.canvas.nativeCanvas.drawText(mark, r.center.x, top + unit * 0.68f, text)
             }
         }
     }
@@ -239,6 +258,19 @@ private fun DrawScope.tube(r: Rect, glass: Path, units: List<Int>, amount: Float
     drawPath(glass, outline ?: Color.White.copy(alpha = 0.7f), style = Stroke(2.dp.toPx()))
     drawRoundRect(Color.White.copy(alpha = 0.85f), Offset(r.left - r.width * 0.08f, r.top - r.width * 0.07f), Size(r.width * 1.16f, r.width * 0.14f), CornerRadius(r.width), style = Stroke(2.dp.toPx()))
     drawRoundRect(Color.White.copy(alpha = 0.30f), Offset(r.left + r.width * 0.14f, r.top + r.width * 0.2f), Size(r.width * 0.11f, r.height * 0.72f), CornerRadius(r.width))
+}
+
+/** Dimmed glass, a sealed cap, a padlock and how many tubes must still be completed. */
+private fun DrawScope.padlock(r: Rect, glass: Path, left: Int, text: Paint) {
+    val w = r.width
+    drawPath(glass, Navy.copy(alpha = 0.45f))
+    drawRoundRect(Gold, Offset(r.left - w * 0.1f, r.top - w * 0.14f), Size(w * 1.2f, w * 0.28f), CornerRadius(w * 0.1f))
+    val body = Offset(r.center.x - w * 0.34f, r.center.y - w * 0.12f)
+    drawArc(Color.White, 180f, 180f, false, Offset(r.center.x - w * 0.2f, body.y - w * 0.28f), Size(w * 0.4f, w * 0.56f), style = Stroke(w * 0.1f))
+    drawRoundRect(Gold, body, Size(w * 0.68f, w * 0.52f), CornerRadius(w * 0.1f))
+    drawCircle(Navy, w * 0.08f, Offset(r.center.x, body.y + w * 0.26f))
+    text.textSize = w * 0.42f
+    drawContext.canvas.nativeCanvas.drawText("$left★", r.center.x, body.y + w * 1.02f, text)
 }
 
 private fun glassPath(r: Rect, capacity: Int): Path {
