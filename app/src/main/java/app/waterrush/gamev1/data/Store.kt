@@ -1,6 +1,5 @@
 package app.waterrush.gamev1.data
 
-import android.app.ActivityManager
 import android.content.Context
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
@@ -23,7 +22,7 @@ data class Progress(
     val volume: Float = 0.8f,
     val music: Float = 0.4f,
     val vibrate: Boolean = true,
-    val lowGraphics: Boolean = false,
+    val lowGraphics: Boolean = true,
     val symbols: Boolean = false,
     val showBaby: Boolean = true,
     val lastLogin: Long = 0,
@@ -43,7 +42,7 @@ private object K {
     val volume = floatPreferencesKey("volume")
     val music = floatPreferencesKey("music")
     val vibrate = booleanPreferencesKey("vibrate")
-    val low = booleanPreferencesKey("low")
+    val low = booleanPreferencesKey("low_graphics_v2")
     val symbols = booleanPreferencesKey("symbols")
     val showBaby = booleanPreferencesKey("showBaby")
     val lastLogin = longPreferencesKey("lastLogin")
@@ -55,13 +54,6 @@ private object K {
 
 class Store(private val context: Context) {
     val progress: Flow<Progress> = context.dataStore.data.map { read(it) }.flowOn(Dispatchers.Default)
-
-    /** Phones with about 3 GB of RAM or less start in Low graphics; Settings can turn it off. */
-    private val weakPhone by lazy {
-        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        val memory = ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
-        manager.isLowRamDevice || memory.totalMem < 3_500_000_000L
-    }
 
     private fun read(p: Preferences) = Progress(
         loaded = true,
@@ -81,7 +73,7 @@ class Store(private val context: Context) {
         volume = p[K.volume] ?: 0.8f,
         music = p[K.music] ?: 0.4f,
         vibrate = p[K.vibrate] ?: true,
-        lowGraphics = p[K.low] ?: weakPhone,
+        lowGraphics = p[K.low] ?: true,
         symbols = p[K.symbols] ?: false,
         showBaby = p[K.showBaby] ?: true,
         lastLogin = p[K.lastLogin] ?: 0,
