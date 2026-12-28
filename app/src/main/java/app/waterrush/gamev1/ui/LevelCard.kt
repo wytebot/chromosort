@@ -21,6 +21,11 @@ fun LevelCard(number: Int, stars: Int, unlocked: Boolean, current: Boolean, modi
         Category.TIGHT -> Magenta to "TIGHT"
         Category.MOVE_LIMIT -> Color(0xFFFF7A00) to "LIMIT"
         Category.DEEP -> Purple to "DEEP"
+        Category.HIDDEN -> Color(0xFF455A64) to "MYSTERY"
+        Category.LOCKED -> Color(0xFF8D5A3B) to "LOCKED"
+        Category.STRICT -> Color(0xFFD32F2F) to "STRICT"
+        Category.TIMED -> Color(0xFF00897B) to "TIMED"
+        Category.NO_UNDO -> Color(0xFF3949AB) to "NO UNDO"
     }
     val ring = if (current) Modifier.border(3.dp, Gold, RoundedCornerShape(24.dp)).padding(3.dp) else Modifier
     Box(modifier.then(ring)) {

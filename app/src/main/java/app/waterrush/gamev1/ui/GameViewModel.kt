@@ -11,13 +11,15 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
 
-data class Pour(val move: Move, val before: Board, val amount: Int)
+/** [hidden] is what was unknown before the pour, so nothing shows early while it animates. */
+data class Pour(val move: Move, val before: Board, val amount: Int, val hidden: List<Int>)
 data class Win(val stars: Int, val coins: Int)
 
 const val TUBE_ADS = 2
+const val BONUS_SECONDS = 30
 
-/** Helps that are paid for with rewarded videos, or with [price] coins. */
-enum class Reward(val price: Int) { UNDO(30), HINT(60), TUBE(150) }
+/** Helps that are paid for with rewarded videos, or with [price] coins. A price of 0 means videos only. */
+enum class Reward(val price: Int) { UNDO(30), HINT(60), TUBE(0), TIME(60) }
 
 class GameViewModel(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
@@ -43,6 +45,15 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     val today get() = LocalDate.now().toEpochDay()
 
     /** number 0 is the daily challenge, -1 the 10-layer challenge. */
+    val canUndo get() = level?.category != Category.NO_UNDO
+
+    /** Seconds remaining on a timed level, or null. Races have their own clock. */
+    val timeLeft: Int? get() {
+        val limit = level?.timeLimit ?: return null
+        return if (race) null else (limit + (game?.bonusSeconds ?: 0) - seconds).coerceAtLeast(0)
+    }
+    val outOfTime get() = win == null && game?.won == false && timeLeft == 0
+
     fun open(number: Int, race: Boolean = false) {
         this.race = race
         job?.cancel()
@@ -56,20 +67,26 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 else Levels.level(number)
             }
             val saved = progress.value.saved?.takeIf { !race && it.level == number && it.day == day }
-            val restored = saved?.let { Game.decode(it.state, l.board, l.moveLimit) }?.takeUnless { it.won }
+            val restored = saved?.let { Game.decode(it.state, l.board, l.moveLimit, l.category == Category.HIDDEN) }
+                ?.takeUnless { it.won }
             level = l
-            game = restored ?: Game(l.board, moveLimit = l.moveLimit)
+            game = restored ?: l.newGame()
             if (restored != null) seconds = saved.seconds
         }
     }
 
-    fun tick() { if (game != null && win == null) seconds++ }
+    fun tick() {
+        if (game?.won != false || win != null || outOfTime) return
+        seconds++
+        if (outOfTime) { selected = null; offer = null; save() }
+    }
 
     fun tap(i: Int) {
         val g = game ?: return
-        if (pour != null || win != null) return
+        if (pour != null || win != null || outOfTime) return
         val from = selected
         when {
+            from == null && g.board.lockLeft(i) > 0 -> refuse(sealed(g.board.lockLeft(i)))
             from == null -> if (g.board.tubes[i].isNotEmpty()) { selected = i; sound.play(Sfx.SELECT) }
             from == i -> selected = null
             else -> tryPour(from, i)
@@ -78,16 +95,15 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun tryPour(from: Int, to: Int): Boolean {
         val g = game ?: return false
-        if (pour != null || win != null) return false
+        if (pour != null || win != null || outOfTime) return false
         val next = g.pour(from, to)
         selected = null
         if (next == null) {
-            message = if (g.outOfMoves) "Out of moves: undo or restart" else "That pour isn't allowed"
-            sound.play(Sfx.INVALID)
+            refuse(whyNot(g, from, to))
             return false
         }
         hint = null; message = null
-        pour = Pour(Move(from, to), g.board, g.board.pourAmount(from, to))
+        pour = Pour(Move(from, to), g.board, g.board.pourAmount(from, to), g.hidden)
         game = next
         sound.play(Sfx.POUR)
         save()
@@ -98,9 +114,33 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         pour = null
         val g = game ?: return
         if (g.won) finish(g)
-        else if (g.outOfMoves) message = "Out of moves: undo or restart"
-        else if (g.board.legalMoves().isEmpty()) message = "No moves left: undo or restart"
+        else if (g.outOfMoves) message = "Out of moves: $wayOut"
+        else if (g.board.legalMoves().isEmpty()) message = "No moves left: $wayOut"
     }
+
+    private val wayOut get() = if (canUndo) "undo or restart" else "restart"
+
+    private fun sealed(left: Int) = "Sealed: complete $left more ${if (left == 1) "tube" else "tubes"}"
+
+    private fun whyNot(g: Game, from: Int, to: Int): String {
+        val b = g.board
+        val locked = maxOf(b.lockLeft(from), b.lockLeft(to))
+        return when {
+            g.outOfMoves -> "Out of moves: $wayOut"
+            locked > 0 -> sealed(locked)
+            // The same pour would be fine without the all-or-nothing rule.
+            b.strict && b.copy(strict = false).canPour(from, to) -> "The whole colour must fit"
+            else -> "That pour isn't allowed"
+        }
+    }
+
+    private fun refuse(why: String) {
+        message = why
+        sound.play(Sfx.INVALID)
+    }
+
+    /** Shows the level's special rule again. */
+    fun explain() { message = level?.category?.rule }
 
     private fun finish(g: Game) {
         val l = level ?: return
@@ -128,7 +168,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Undo is free in races, where watching a video would cost race time. */
     fun undo(watched: Boolean = false) {
-        if (pour != null || win != null || (game?.moves ?: 0) == 0) return
+        if (!canUndo || pour != null || win != null || outOfTime || (game?.moves ?: 0) == 0) return
         if (!watched && !race) { offer = Reward.UNDO; return }
         game = game?.undo(); selected = null; hint = null; message = null; save()
     }
@@ -145,7 +185,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** [cost] coins are taken only once a hint has actually been found. */
     fun requestHint(watched: Boolean = false, cost: Int = 0) {
         val g = game ?: return
-        if (race || thinking || pour != null || win != null || hint != null) return
+        if (race || thinking || pour != null || win != null || outOfTime || hint != null) return
         if (!watched) { offer = Reward.HINT; return }
         thinking = true
         job = viewModelScope.launch {
@@ -162,7 +202,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun extraTube(watched: Boolean = false) {
         val g = game ?: return
-        if (race || pour != null || win != null) return
+        if (race || pour != null || win != null || outOfTime) return
         if (g.extraTube) { message = "Only one extra tube per attempt"; return }
         if (watched) tubeAds++
         if (tubeAds < TUBE_ADS) { offer = Reward.TUBE; return }
@@ -173,16 +213,21 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Pays for a help with coins instead of videos. */
     fun buy(reward: Reward) {
         val g = game ?: return
-        if (race || pour != null || win != null || progress.value.coins < reward.price) return
+        if (reward.price == 0 || race || pour != null || win != null || progress.value.coins < reward.price) return
+        if (outOfTime != (reward == Reward.TIME)) return
         when (reward) {
-            Reward.UNDO -> if (g.moves > 0) { undo(true); spend(reward.price) }
+            Reward.TIME -> { addTime(); spend(reward.price) }
+            Reward.UNDO -> if (canUndo && g.moves > 0) { undo(true); spend(reward.price) }
             Reward.HINT -> requestHint(true, reward.price)
-            Reward.TUBE -> if (!g.extraTube) {
-                tubeAds = 0
-                game = g.addTube(); hint = null; message = null; save()
-                spend(reward.price)
-            }
+            Reward.TUBE -> Unit // Videos only.
         }
+    }
+
+    /** More seconds, after a video or a coin payment. */
+    fun addTime() {
+        val g = game ?: return
+        if (!outOfTime) return
+        game = g.addTime(BONUS_SECONDS); message = null; save()
     }
 
     private fun spend(amount: Int) = edit { it.copy(coins = (it.coins - amount).coerceAtLeast(0)) }

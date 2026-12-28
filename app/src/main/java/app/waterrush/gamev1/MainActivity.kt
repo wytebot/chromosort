@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() { super.onStart(); music.show() }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) music.resume()
+        music.front(hasFocus)
     }
     override fun onStop() { music.hide(); super.onStop() }
     override fun onDestroy() { music.release(); super.onDestroy() }

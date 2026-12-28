@@ -31,7 +31,9 @@ object Solver {
         val packed = LongArray(b.tubes.size) { i ->
             var v = 0L
             for (c in b.tubes[i]) v = (v shl 4) or (c + 1L)
-            v
+            // Twelve units use 48 bits; the lock goes above them, so a sealed tube
+            // is never mistaken for an open one with the same contents.
+            v or (b.locks.getOrElse(i) { 0 }.toLong() shl 56)
         }
         packed.sort()
         return Key(packed)

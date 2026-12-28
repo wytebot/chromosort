@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -41,7 +42,8 @@ fun GameScreen(vm: GameViewModel, p: Progress, ads: Ads, exit: () -> Unit, banne
     LaunchedEffect(owner, paused, vm.level) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             try {
-                while (!paused) { delay(1000); vm.tick() }
+                // An offer on screen never eats into a countdown.
+                while (!paused) { delay(1000); if (vm.offer == null || vm.timeLeft == null) vm.tick() }
             } finally {
                 vm.pause()
             }
@@ -86,32 +88,38 @@ fun GameScreen(vm: GameViewModel, p: Progress, ads: Ads, exit: () -> Unit, banne
             Panel(Modifier.fillMaxWidth()) {
                 Column {
                     Label(if (level.number == 0) "DAILY" else if (level.number == -1) "DEEP 10" else "LEVEL %03d".format(level.number), 22)
-                    Label(level.category.title, 14, Gold)
+                    val info = if (level.category.rule == null) Modifier else Modifier.clickable(onClickLabel = "Explain the rule") { vm.explain() }
+                    Label(level.category.title + if (level.category.rule == null) "" else "  ⓘ", 14, Gold, info)
                 }
                 val s = level.stars(game.moves, game.extraTube)
                 Label("★".repeat(s) + "☆".repeat(3 - s), 26, Gold)
             }
-            Label(vm.message ?: if (vm.thinking) "Thinking…" else banner ?: " ", 14, Gold)
+            // A special level explains itself until the first pour.
+            val rule = level.category.rule?.takeIf { game.moves == 0 && !vm.race }
+            Label(vm.message ?: if (vm.thinking) "Thinking…" else banner ?: rule ?: " ", 14, Gold)
             // Its own strip above the tubes, so the baby never covers them.
             if (p.showBaby) {
                 Baby(cheer, Modifier.height(if (LocalConfiguration.current.screenHeightDp < 760) 60.dp else 92.dp))
                 Spacer(Modifier.height(6.dp))
             }
-            TubeBoard(vm, game.board, p.symbols, p.lowGraphics, Modifier.fillMaxWidth().weight(1f)) {
+            TubeBoard(vm, game, p.symbols, p.lowGraphics, Modifier.fillMaxWidth().weight(1f)) {
                 cheer++
                 // Claps start with the baby's hops. A winning pour claps in the celebration instead.
                 if (p.showBaby && (vm.game?.won != true || p.lowGraphics)) vm.sound.play(Sfx.CLAP)
             }
             Row(Modifier.fillMaxWidth().height(72.dp), Arrangement.spacedBy(6.dp)) {
                 val m = Modifier.weight(1f).fillMaxHeight()
-                GlossButton(Electric, { vm.undo() }, m, game.moves > 0) { Column(horizontalAlignment = Alignment.CenterHorizontally) { GameIcon(R.drawable.ic_undo, null); Label(if (vm.race) "UNDO" else "1 AD", 14) } }
+                GlossButton(Electric, { vm.undo() }, m, vm.canUndo && game.moves > 0) { Column(horizontalAlignment = Alignment.CenterHorizontally) { GameIcon(R.drawable.ic_undo, null); Label(if (!vm.canUndo) "OFF" else if (vm.race) "UNDO" else "1 AD", 14) } }
                 GlossButton(Green, vm::restart, m) { Column(horizontalAlignment = Alignment.CenterHorizontally) { GameIcon(R.drawable.ic_restart, null); Label("RESTART", 12) } }
                 if (!vm.race) GlossButton(Gold, { vm.requestHint() }, m, !vm.thinking) { Column(horizontalAlignment = Alignment.CenterHorizontally) { GameIcon(R.drawable.ic_hint, null, Navy); Label("1 AD", 14, Navy) } }
                 if (!vm.race) GlossButton(Purple, { vm.extraTube() }, m, !game.extraTube) { Column(horizontalAlignment = Alignment.CenterHorizontally) { GameIcon(R.drawable.ic_tube, null); Label(if (TUBE_ADS - vm.tubeAds == 1) "1 AD" else "${TUBE_ADS - vm.tubeAds} ADS", 14) } }
             }
             Panel(Modifier.fillMaxWidth()) {
                 Label("Moves ${game.moves}" + (level.moveLimit?.let { " / $it" } ?: ""))
-                Label("Time ${clock(vm.seconds)}")
+                val left = vm.timeLeft
+                if (left == null) Label("Time ${clock(vm.seconds)}")
+                // Under ten seconds the countdown flashes between red and gold.
+                else Label("Left ${clock(left)}", color = if (left >= 10) Color.White else if (left % 2 == 0) Color.Red else Gold)
             }
         }
 
@@ -131,6 +139,23 @@ fun GameScreen(vm: GameViewModel, p: Progress, ads: Ads, exit: () -> Unit, banne
                 replay = { leave { vm.restart() } },
                 exit = { leave(exit) },
             )
+        } else if (vm.outOfTime && !paused) {
+            val price = Reward.TIME.price
+            GameDialog(
+                title = "Out of Time",
+                dismiss = { paused = true },
+                primary = "Watch +${BONUS_SECONDS}s",
+                primaryEnabled = ads.rewardedReady,
+                onPrimary = { ads.showRewarded(vm::addTime) },
+                secondary = "Restart",
+                onSecondary = { ads.preload(); vm.restart() },
+            ) {
+                Label(if (ads.rewardedReady) "Watch a video or use coins for $BONUS_SECONDS more seconds." else "No video is available right now.")
+                GlossButton(Gold, { vm.buy(Reward.TIME) }, Modifier.fillMaxWidth(), enabled = p.coins >= price) {
+                    Label("+${BONUS_SECONDS}s FOR $price COINS", 16, Navy)
+                }
+                Label("You have ${p.coins} coins", 14, Gold)
+            }
         } else if (vm.offer != null) {
             val reward = vm.offer ?: return@Backdrop
             GameDialog(
@@ -157,10 +182,12 @@ fun GameScreen(vm: GameViewModel, p: Progress, ads: Ads, exit: () -> Unit, banne
                     else if (reward == Reward.HINT) "Watch 1 video for a hint?"
                     else "Watch video ${vm.tubeAds + 1} of $TUBE_ADS for an extra bottle?",
                 )
-                GlossButton(Gold, { vm.offer = null; vm.buy(reward) }, Modifier.fillMaxWidth(), enabled = p.coins >= reward.price) {
-                    Label("USE ${reward.price} COINS", 16, Navy)
+                if (reward.price > 0) {
+                    GlossButton(Gold, { vm.offer = null; vm.buy(reward) }, Modifier.fillMaxWidth(), enabled = p.coins >= reward.price) {
+                        Label("USE ${reward.price} COINS", 16, Navy)
+                    }
+                    Label("You have ${p.coins} coins", 14, Gold)
                 }
-                Label("You have ${p.coins} coins", 14, Gold)
             }
         } else if (paused && win == null) {
             GameDialog(

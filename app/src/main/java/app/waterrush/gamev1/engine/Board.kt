@@ -5,7 +5,14 @@ typealias Tube = List<Int>
 
 data class Move(val from: Int, val to: Int)
 
-data class Board(val tubes: List<Tube>, val capacity: Int = 4) {
+data class Board(
+    val tubes: List<Tube>,
+    val capacity: Int = 4,
+    /** Per tube: completed tubes needed to open its padlock. Missing or 0 means no lock. */
+    val locks: List<Int> = emptyList(),
+    /** All-or-Nothing: the whole top colour must fit, or the pour is refused. */
+    val strict: Boolean = false,
+) {
     init {
         require(capacity > 0) { "capacity must be positive" }
         require(tubes.all { it.size <= capacity }) { "tube over capacity" }
@@ -19,14 +26,23 @@ data class Board(val tubes: List<Tube>, val capacity: Int = 4) {
         return n
     }
 
+    /** Completed tubes still needed before tube [i] opens; 0 when it can be used. */
+    fun lockLeft(i: Int): Int {
+        val need = locks.getOrElse(i) { 0 }
+        return if (need == 0) 0 else (need - tubes.indices.count { it != i && isComplete(it) }).coerceAtLeast(0)
+    }
+
     /** Number of units a pour would transfer; 0 means the move is illegal. */
     fun pourAmount(from: Int, to: Int): Int {
         if (from == to || from !in tubes.indices || to !in tubes.indices) return 0
+        if (lockLeft(from) > 0 || lockLeft(to) > 0) return 0
         val s = tubes[from]
         val d = tubes[to]
         if (s.isEmpty() || d.size >= capacity) return 0
         if (d.isNotEmpty() && d.last() != s.last()) return 0
-        return minOf(topRun(from), capacity - d.size)
+        val run = topRun(from)
+        val space = capacity - d.size
+        return if (strict && run > space) 0 else minOf(run, space)
     }
 
     fun canPour(from: Int, to: Int) = pourAmount(from, to) > 0
