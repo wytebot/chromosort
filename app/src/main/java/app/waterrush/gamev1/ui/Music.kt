@@ -27,11 +27,18 @@ class Music(private val context: Context) {
             // A brief "duck" is handled by Android itself.
             if (change == AudioManager.AUDIOFOCUS_GAIN) { focused = true; update() }
             else if (change != AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) { focused = false; update() }
+            // After a permanent loss (an ad video, say) Android never calls back: see resume().
         }.build()
 
     fun setVolume(value: Float) { volume = value; update() }
     fun show() { visible = true; update() }
     fun hide() { visible = false; update() }
+
+    /** The game is in front again, for example after an ad: ask for audio focus back. */
+    fun resume() {
+        if (!focused) asked = false
+        update()
+    }
 
     fun release() {
         manager.abandonAudioFocusRequest(request)
@@ -70,7 +77,15 @@ class Music(private val context: Context) {
                 p.setDataSource(it.fileDescriptor, it.startOffset, it.length)
             }
             p.isLooping = true
-            p.setOnPreparedListener { ready = true; update() }
+            p.setOnPreparedListener { it.isLooping = true; ready = true; update() }
+            // Some phones ignore looping: start the song again ourselves.
+            p.setOnCompletionListener { update() }
+            // A broken player is thrown away; the next update builds a new one.
+            p.setOnErrorListener { broken, _, _ ->
+                broken.release()
+                if (player === broken) { player = null; ready = false }
+                true
+            }
             p.prepareAsync()
             player = p
         }.onFailure { p.release() }
