@@ -10,7 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.startapp.sdk.adsbase.StartAppAd
+import android.util.Log
 import com.startapp.sdk.adsbase.StartAppSDK
 import app.waterrush.gamev1.ui.*
 
@@ -23,11 +23,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         music = Music(applicationContext)
-        // Test ads everywhere except the release build, so testing never counts as real traffic.
+        // Configure test mode before SDK initialization. Only one initialization path is used:
+        // code initialization (the manifest auto-init provider is removed in AndroidManifest.xml).
         StartAppSDK.setTestAdsEnabled(BuildConfig.TEST_ADS)
-        StartAppAd.disableSplash()
         ads = Ads(this)
-        ads.preload()
+        StartAppSDK.initParams(applicationContext, "211174818")
+            .setReturnAdsEnabled(false)
+            .setCallback {
+                Log.i("ChromoAds", "Start.io initialized; testAds=${BuildConfig.TEST_ADS}")
+                ads.preload()
+            }
+            .init()
         setContent {
             MaterialTheme(darkColorScheme(primary = Cyan, surface = Navy)) {
                 val p by vm.progress.collectAsStateWithLifecycle()

@@ -37,3 +37,11 @@ server-side along with multiplayer.
 
 Mascot and logo images are cut from the supplied reference art. Check you have the rights to
 ship them, and consider having clean, high-resolution versions made.
+
+## Start.io release-ad integration
+- Start.io uses a single code-based initialization path in `MainActivity` with app ID `211174818`.
+- Test mode is configured before initialization (`true` in `fast`, `false` in `release`).
+- `INTERNET` and `ACCESS_NETWORK_STATE` are declared explicitly.
+- The manifest auto-init provider is removed to prevent double initialization.
+- Release R8 rules retain Start.io SDK classes. Check Logcat tag `ChromoAds` for SDK initialization, load, and display failures.
+- A successful SDK integration cannot guarantee a live ad on every request; live inventory, account/app approval, and regional demand remain controlled by Start.io.

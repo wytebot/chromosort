@@ -36,23 +36,38 @@ class Ads(private val activity: Activity) {
             loadingRewarded = true
             val ad = StartAppAd(activity)
             ad.loadAd(StartAppAd.AdMode.REWARDED_VIDEO, object : AdEventListener {
-                override fun onReceiveAd(a: Ad) { rewarded = ad; loadingRewarded = false; rewardedReady = true; retryDelay = FIRST_RETRY_MS }
-                override fun onFailedToReceiveAd(a: Ad?) { loadingRewarded = false; failed("rewarded", a) }
+                override fun onReceiveAd(a: Ad) {
+                    rewarded = ad
+                    loadingRewarded = false
+                    rewardedReady = true
+                    Log.i("ChromoAds", "Rewarded ad loaded")
+                }
+                override fun onFailedToReceiveAd(a: Ad?) {
+                    loadingRewarded = false
+                    failed("rewarded", a)
+                }
             })
         }
         if (interstitial == null && !loadingInterstitial) {
             loadingInterstitial = true
             val ad = StartAppAd(activity)
             ad.loadAd(StartAppAd.AdMode.AUTOMATIC, object : AdEventListener {
-                override fun onReceiveAd(a: Ad) { interstitial = ad; loadingInterstitial = false }
-                override fun onFailedToReceiveAd(a: Ad?) { loadingInterstitial = false; failed("interstitial", a) }
+                override fun onReceiveAd(a: Ad) {
+                    interstitial = ad
+                    loadingInterstitial = false
+                    Log.i("ChromoAds", "Interstitial ad loaded")
+                }
+                override fun onFailedToReceiveAd(a: Ad?) {
+                    loadingInterstitial = false
+                    failed("interstitial", a)
+                }
             })
         }
     }
 
     /** Logs why Start.io refused the request, then tries again, waiting longer each time. */
     private fun failed(kind: String, ad: Ad?) {
-        Log.w("ChromoAds", "$kind failed: ${ad?.errorMessage}")
+        Log.w("ChromoAds", "$kind failed to load: ${ad?.errorMessage ?: "no SDK error message"}")
         handler.removeCallbacks(retry)
         handler.postDelayed(retry, retryDelay)
         retryDelay = (retryDelay * 2).coerceAtMost(MAX_RETRY_MS)
@@ -69,7 +84,15 @@ class Ads(private val activity: Activity) {
                 reward()
             }
         })
-        ad.showAd(after {})
+        ad.showAd(object : AdDisplayListener {
+            override fun adHidden(a: Ad?) { preload() }
+            override fun adDisplayed(a: Ad?) { Log.i("ChromoAds", "Rewarded ad displayed") }
+            override fun adClicked(a: Ad?) {}
+            override fun adNotDisplayed(a: Ad?) {
+                Log.w("ChromoAds", "Rewarded ad was loaded but not displayed: ${a?.errorMessage}")
+                preload()
+            }
+        })
     }
 
     /** Between levels only: after every third finished level. */
@@ -87,8 +110,12 @@ class Ads(private val activity: Activity) {
 
     private fun after(next: () -> Unit) = object : AdDisplayListener {
         override fun adHidden(a: Ad?) { preload(); next() }
-        override fun adDisplayed(a: Ad?) {}
+        override fun adDisplayed(a: Ad?) { Log.i("ChromoAds", "Interstitial ad displayed") }
         override fun adClicked(a: Ad?) {}
-        override fun adNotDisplayed(a: Ad?) { preload(); next() }
+        override fun adNotDisplayed(a: Ad?) {
+            Log.w("ChromoAds", "Interstitial ad was loaded but not displayed: ${a?.errorMessage}")
+            preload()
+            next()
+        }
     }
 }

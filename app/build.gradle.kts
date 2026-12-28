@@ -37,7 +37,7 @@ android {
             signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             buildConfigField("boolean", "TEST_ADS", "false")
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         // Optimised like a release, signed with the debug key so it installs directly.
         create("fast") {
