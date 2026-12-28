@@ -1,6 +1,9 @@
 package app.waterrush.gamev1.ui
 
 import android.app.Activity
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -11,6 +14,8 @@ import com.startapp.sdk.adsbase.adlisteners.AdEventListener
 import com.startapp.sdk.adsbase.adlisteners.VideoListener
 
 private const val LEVELS_PER_AD = 3
+private const val FIRST_RETRY_MS = 5_000L
+private const val MAX_RETRY_MS = 60_000L
 
 /** One preloaded rewarded video and one interstitial. Each Start.io instance is shown once. */
 class Ads(private val activity: Activity) {
@@ -19,6 +24,9 @@ class Ads(private val activity: Activity) {
     private var loadingRewarded = false
     private var loadingInterstitial = false
     private var finished = 0
+    private val handler = Handler(Looper.getMainLooper())
+    private val retry = Runnable { preload() }
+    private var retryDelay = FIRST_RETRY_MS
 
     var rewardedReady by mutableStateOf(false)
         private set
@@ -28,8 +36,8 @@ class Ads(private val activity: Activity) {
             loadingRewarded = true
             val ad = StartAppAd(activity)
             ad.loadAd(StartAppAd.AdMode.REWARDED_VIDEO, object : AdEventListener {
-                override fun onReceiveAd(a: Ad) { rewarded = ad; loadingRewarded = false; rewardedReady = true }
-                override fun onFailedToReceiveAd(a: Ad?) { loadingRewarded = false }
+                override fun onReceiveAd(a: Ad) { rewarded = ad; loadingRewarded = false; rewardedReady = true; retryDelay = FIRST_RETRY_MS }
+                override fun onFailedToReceiveAd(a: Ad?) { loadingRewarded = false; failed("rewarded", a) }
             })
         }
         if (interstitial == null && !loadingInterstitial) {
@@ -37,9 +45,17 @@ class Ads(private val activity: Activity) {
             val ad = StartAppAd(activity)
             ad.loadAd(StartAppAd.AdMode.AUTOMATIC, object : AdEventListener {
                 override fun onReceiveAd(a: Ad) { interstitial = ad; loadingInterstitial = false }
-                override fun onFailedToReceiveAd(a: Ad?) { loadingInterstitial = false }
+                override fun onFailedToReceiveAd(a: Ad?) { loadingInterstitial = false; failed("interstitial", a) }
             })
         }
+    }
+
+    /** Logs why Start.io refused the request, then tries again, waiting longer each time. */
+    private fun failed(kind: String, ad: Ad?) {
+        Log.w("ChromoAds", "$kind failed: ${ad?.errorMessage}")
+        handler.removeCallbacks(retry)
+        handler.postDelayed(retry, retryDelay)
+        retryDelay = (retryDelay * 2).coerceAtMost(MAX_RETRY_MS)
     }
 
     /** [reward] runs only if the video is watched to the end. */
