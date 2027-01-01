@@ -13,12 +13,27 @@ addEventListener('pointerdown',playMusic);document.addEventListener('visibilityc
 const buzz=n=>P.vibrate&&navigator.vibrate?.(n);
 
 // Poki
-const ADS=false; // set true once Poki accepts the game
-const poki=window.PokiSDK;let ready=false,playing=false,adBusy=false;
-const play=on=>{if(on===playing)return;playing=on;if(ready)on?poki.gameplayStart():poki.gameplayStop()};
-const mute=()=>{muted=true;playMusic()},unmute=()=>{muted=false;adBusy=false;playMusic()};
-async function commercial(){play(false);if(!ADS||!ready||adBusy)return;adBusy=true;try{await poki.commercialBreak(mute)}finally{unmute()}}
-async function rewarded(){if(!ready||adBusy)return false;play(false);adBusy=true;try{return await poki.rewardedBreak(mute)}catch{return false}finally{unmute()}}
+const ADS=false; // videos for undo, +30s and double coins (off)
+let playing=false,adBusy=false;
+const play=on=>{playing=on};
+const canAd=()=>typeof y8Sdk?.showAd==='function';
+const mute=()=>{muted=true;playMusic()},unmute=()=>{muted=false;playMusic()};
+// All Y8 ad calls go through here. Resolves true only when a rewarded video was watched.
+function showAd(type,name){
+  if(adBusy)return Promise.resolve(false);
+  if(!canAd()){console.warn('Y8 showAd is not available');return Promise.resolve(false)}
+  adBusy=true;
+  return new Promise(done=>{
+    let watched=false,over=false;
+    const end=()=>{if(over)return;over=true;clearTimeout(wait);adBusy=false;unmute();done(watched)};
+    const wait=setTimeout(end,8000);
+    const o={type,name,beforeAd:()=>{clearTimeout(wait);mute()},afterAd:unmute,adBreakDone:end};
+    if(type==='reward')Object.assign(o,{beforeReward:show=>show(),adViewed:()=>{watched=true},adDismissed:()=>{}});
+    try{y8Sdk.showAd(o)}catch(e){console.warn(e);end()}
+  });
+}
+const commercial=()=>showAd('next','level-complete');
+const rewarded=()=>showAd('reward','help');
 
 // worker
 const worker=new Worker('engine.js'),waiting={};let jobId=0;
@@ -69,9 +84,9 @@ function save(){if(G.race||G.won)return;const{n,day,b,hist,extra,seen,secs,bonus
 const busy=()=>!G||G.anim||G.won||adBusy||left()===0||app.querySelector('.modal');
 function screen(){const c=G.L.cat;
 page(`<div class="row"><b>${G.n===0?'DAILY':G.n<0?'DEEP 10':'LEVEL '+G.n}<small class="gold">${CATS[c][0]}</small></b><b class="gold">🪙 <span id="coins"></span></b>${btn('pause','❚❚')}</div><div class="panel row"><span id="info"></span><b id="stars" class="gold"></b></div><div id="msg" class="gold"></div>${P.showBaby?'<img id="baby" src="a/baby.webp">':''}<canvas></canvas>
-<div class="row eq">${btn('undo','↶<small>UNDO</small>')}${btn('again','⟳<small>RESTART</small>','#1db954')}${G.race?'':btn('hint','💡<small>HINT</small>','#c98f00')+btn('tube','🧪<small id="tl"></small>','#922fff')}</div>`,{
+<div class="row eq">${btn('undo','↶<small>UNDO</small>')}${btn('again','⟳<small>RESTART</small>','#1db954')}${G.race?'':btn('hint','💡<small id="hl"></small>','#c98f00')+btn('tube','🧪<small id="tl"></small>','#922fff')}</div>`,{
 pause,undo:()=>{if(busy()||!G.hist.length||c===NOUNDO)return;G.race?undo():offer('Undo','undo',30,undo)},again:restart,
-hint:()=>{if(!busy()&&!G.hint)offer('Hint','a hint',60,hint)},
+hint:()=>{if(busy()||G.hint)return;freeHint()?hint():offer('Hint','a hint',60,hint)},
 tube:()=>{if(busy()||G.extra)return;offer('Extra tube',`extra tube (video ${G.ads+1} of 2)`,0,()=>{if(ADS&&++G.ads<2)return hud();G.extra=true;const add=b=>({...b,tubes:[...b.tubes,[]]});G.b=add(G.b);G.hist=G.hist.map(add);G.seen?.push(0);save();hud()})}});
 const cv=app.querySelector('canvas'),x=cv.getContext('2d');let rects=[],drag=null,raf,last=0;
 const at=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
@@ -107,7 +122,7 @@ if(a&&t>=1)poured()}
 raf=requestAnimationFrame(draw);G.msg||=G.race?'':CATS[c][1];hud();if(left()===0)timeUp()}
 function hud(){const $=s=>app.querySelector(s);if(!$('#info'))return;const l=left(),m=limit();$('#coins').textContent=P.coins;$('#msg').textContent=G.msg||' ';
 $('#info').textContent=`Moves ${G.hist.length}${m?' / '+m:''} · ${l===null?'Time '+clock(G.secs):'Left '+clock(l)}`;$('#stars').textContent='★'.repeat(stars())+'☆'.repeat(3-stars());
-if($('#tl'))$('#tl').textContent=G.extra?'USED':!ADS?'FREE':`${2-G.ads} VIDEO${G.ads?'':'S'}`;$('[data-a=undo]').disabled=G.L.cat===NOUNDO||!G.hist.length}
+if($('#tl'))$('#tl').textContent=G.extra?'USED':'VIDEO';if($('#hl'))$('#hl').textContent=freeHint()?'1 FREE':'VIDEO';$('[data-a=undo]').disabled=G.L.cat===NOUNDO||!G.hist.length}
 const say=m=>{G.msg=m;sfx('invalid');buzz(60);hud()};
 function tap(i){const l=lockLeft(G.b,i);if(G.sel===null){if(l)return say(`Sealed: complete ${l} more`);if(G.b.tubes[i].length){G.sel=i;sfx('select');buzz(10)}}else if(G.sel===i)G.sel=null;else tryPour(G.sel,i)}
 function tryPour(f,to){G.sel=null;const m=limit();if(m&&G.hist.length>=m)return say('Out of moves: undo or restart');const b=pour(G.b,f,to);if(!b)return say(G.b.strict&&amount({...G.b,strict:false},f,to)?'The whole colour must fit':'That pour isn’t allowed');
@@ -119,17 +134,18 @@ if(!g.race){P.coins+=coins;if(g.n>0)P.stars[g.n]=Math.max(s,old);if(g.n===0)P.da
 window.report?.();sfx('win');setTimeout(()=>sfx('yay'),900);if(!P.low)for(let i=0;i<80;i++){const c=el('<i class="confetti"></i>');c.style.cssText=`left:${Math.random()*100}%;background:${COL[i%8]};animation-delay:${Math.random()}s`;document.body.append(c);setTimeout(()=>c.remove(),3600)}
 setTimeout(()=>{if(G!==g)return;if(g.race)return window.results();
 const next=g.n>0&&g.n<3000,leave=f=>async()=>{closeModal();await commercial();f()};
-const show=dbl=>modal(`<h1 class="gold">SORTED!</h1><h1 class="gold">${'★'.repeat(s)}${'☆'.repeat(3-s)}</h1><div>Moves ${g.hist.length} · Time ${clock(g.secs)}</div><h2 class="gold">+${coins} 🪙</h2>${coins&&!dbl&&(ready||!ADS)?btn('dbl',ADS?'▶ WATCH VIDEO: DOUBLE COINS':'DOUBLE COINS','#922fff'):''}${next?btn('next','NEXT LEVEL','#1db954'):''}<div class="row eq">${btn('re','REPLAY')}${btn('out','EXIT')}</div>`,{
+const show=dbl=>modal(`<h1 class="gold">SORTED!</h1><h1 class="gold">${'★'.repeat(s)}${'☆'.repeat(3-s)}</h1><div>Moves ${g.hist.length} · Time ${clock(g.secs)}</div><h2 class="gold">+${coins} 🪙</h2>${coins&&!dbl&&(!ADS||canAd())?btn('dbl',ADS?'▶ WATCH VIDEO: DOUBLE COINS':'DOUBLE COINS','#922fff'):''}${next?btn('next','NEXT LEVEL','#1db954'):''}<div class="row eq">${btn('re','REPLAY')}${btn('out','EXIT')}</div>`,{
 dbl:async()=>{if(!ADS||await rewarded()){P.coins+=coins;coins*=2;store();hud();show(true)}},next:leave(()=>open(g.n+1)),re:leave(()=>open(g.n)),out:leave(()=>g.n>0?levels((g.n-1)/20|0):lobby())});show()},1200)}
-function offer(title,what,price,give){if(!ADS)return give();play(false);const g=G,done=()=>{closeModal();if(G===g)give()};
-modal(`<h2 class="gold">${title}</h2><p>Watch a video for ${what}?</p>${ready?'':'<p>No video is available right now.</p>'}${price?btn('coin',`USE ${price} COINS (you have ${P.coins})`,'#c98f00','',P.coins<price):''}<div class="row eq">${btn('no','NO THANKS')}${btn('yes','▶ WATCH','#1db954','',!ready)}</div>`,{
-no:closeModal,coin:()=>{P.coins-=price;store();done()},yes:async()=>{if(await rewarded()&&G===g)done()}})}
+function offer(title,what,price,give){if(title==='Undo')return give();play(false);const g=G,done=()=>{closeModal();if(G===g)give()};
+modal(`<h2 class="gold">${title}</h2><p>Watch a video for ${what}?</p><p id="noad">${canAd()?'':'No video is available right now.'}</p>${price?btn('coin',`USE ${price} COINS (you have ${P.coins})`,'#c98f00','',P.coins<price):''}<div class="row eq">${btn('no','NO THANKS')}${btn('yes','▶ WATCH','#1db954','',!canAd())}</div>`,{
+no:closeModal,coin:()=>{P.coins-=price;store();done()},yes:async()=>{if(await rewarded()){if(G===g)done()}else{const p=app.querySelector('#noad');if(p)p.textContent='No video was completed. Try again shortly.'}}})}
 function undo(){G.b=G.hist.pop();G.msg='';G.hint=null;G.sel=null;save();hud()}
-async function hint(){const g=G,b=G.b;G.msg='Thinking…';hud();const m=await ask({board:b});if(G!==g||G.b!==b)return;G.hint=m||null;G.msg=m?'':'No solution found: undo or restart';hud()}
+const freeHint=()=>!(P.hints||[]).includes(`${G.n}:${G.day}`);
+async function hint(){const g=G,b=G.b;G.msg='Thinking…';hud();const m=await ask({board:b});if(G!==g||G.b!==b)return;if(m&&freeHint())P.hints=[...(P.hints||[]),`${G.n}:${G.day}`],store();G.hint=m||null;G.msg=m?'':'No solution found: undo or restart';hud()}
 function restart(){if(G.anim||G.won)return;closeModal();G.b=G.L.board;G.hist=[];G.extra=false;G.hint=G.sel=null;G.msg='';if(!G.race)G.secs=G.bonus=0;if(G.seen)G.seen=G.b.tubes.map(t=>t.length-run(t));save();hud()}
 function timeUp(){play(false);const add=()=>{G.bonus+=30;closeModal();save();hud()};
-modal(`<h2 class="gold">Out of Time</h2>${btn('ad',ADS?'▶ WATCH +30s':'+30s FREE','#1db954','',ADS&&!ready)}${ADS?btn('coin','+30s FOR 60 COINS','#c98f00','',P.coins<60):''}<div class="row eq">${btn('re','RESTART')}${btn('out','EXIT')}</div>`,{ad:async()=>{if(!ADS||await rewarded())add()},coin:()=>{P.coins-=60;store();add()},re:restart,out:lobby})}
+modal(`<h2 class="gold">Out of Time</h2>${btn('ad',ADS?'▶ WATCH +30s':'+30s FREE','#1db954','',ADS&&!canAd())}${ADS?btn('coin','+30s FOR 60 COINS','#c98f00','',P.coins<60):''}<div class="row eq">${btn('re','RESTART')}${btn('out','EXIT')}</div>`,{ad:async()=>{if(!ADS||await rewarded())add()},coin:()=>{P.coins-=60;store();add()},re:restart,out:lobby})}
 function pause(){if(G.won)return;play(false);modal(`<h2 class="gold">${G.race?'Leave the race?':'Paused'}</h2><p>${G.race?'The clock keeps running.':'Your puzzle is saved.'}</p><div class="row eq">${btn('out','EXIT')}${btn('ok','RESUME','#1db954')}</div>`,{ok:closeModal,out:()=>{save();G.race?window.leaveRoom():lobby()}})}
 
 (async()=>{page('<img class="logo" src="a/logo.webp" style="margin:auto"><div class="row mascots"><img src="a/splashy.webp"><img src="a/bubbly.webp"></div>');
-if(poki){try{await poki.init();ready=true}catch{}}if(ready)poki.gameLoadingFinished();setTimeout(lobby,600)})();
+setTimeout(lobby,600)})();

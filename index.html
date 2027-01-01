@@ -23,4 +23,15 @@ label{display:flex;justify-content:space-between}
 .calm *{animation:none!important}
 </style>
 <body><div id="app"></div>
-<script src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js"></script><script src="engine.js"></script><script src="game.js"></script><script src="multi.js"></script>
+<script src="https://cdn.y8.com/minimal-sdk/2-0/y8.min.js" async></script>
+<script>
+let y8Sdk;
+window.addEventListener("y8sdk.ready",function(){
+  y8Sdk=y8.sdk();
+  const appConfig={appId:'6b378b667f1bfed55c7098a3',autoLogin:true};
+  const adConfig={gameId:'320273',preloadAdBreaks:'on',sound:'on',onReady:()=>{}};
+  y8Sdk.init(appConfig,adConfig);
+  y8Sdk.onAuth((user,error)=>{});
+},{once:true});
+if(window.y8&&window.y8.emitReadyEvent)window.y8.emitReadyEvent();
+</script><script src="engine.js"></script><script src="game.js"></script><script src="multi.js"></script>
