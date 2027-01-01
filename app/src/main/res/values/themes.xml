@@ -1,6 +1,0 @@
-<resources>
-    <style name="Theme.WaterRush" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/navy</item>
-    </style>
-    <color name="navy">#061B49</color>
-</resources>
