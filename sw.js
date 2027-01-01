@@ -1,0 +1,5 @@
+// Bump VERSION whenever any file changes, so installed players get the update.
+const VERSION='chromosort-v1',FILES=["./", "index.html", "engine.js", "game.js", "multi.js", "manifest.webmanifest", "a/baby.webp", "a/bubbly.webp", "a/cheer.wav", "a/clap.wav", "a/invalid.wav", "a/logo.webp", "a/lullaby.mp3", "a/pour.wav", "a/select.wav", "a/sparkle.wav", "a/splashy.webp", "a/win.wav", "a/yay.wav", "icons/apple.png", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-192.png", "icons/maskable-512.png"];
+addEventListener('install',e=>e.waitUntil(caches.open(VERSION).then(c=>c.addAll(FILES)).then(()=>skipWaiting())));
+addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('chromosort-')&&x!==VERSION).map(x=>caches.delete(x)))).then(()=>clients.claim())));
+addEventListener('fetch',e=>{if(e.request.method==='GET'&&new URL(e.request.url).origin===location.origin)e.respondWith(caches.match(e.request,{ignoreSearch:true}).then(r=>r||fetch(e.request)))});

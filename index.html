@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><title>Chromosort</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><title>Chromosort</title><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#061b49"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple.png">
 <style>
 *{box-sizing:border-box;margin:0;user-select:none;-webkit-tap-highlight-color:transparent}
 body{height:100dvh;overflow:hidden;background:linear-gradient(#061b49,#073b91,#0a55b8,#061b49);color:#fff;font:700 16px system-ui,sans-serif;text-align:center}
@@ -33,4 +33,5 @@ label{display:flex;justify-content:space-between}
 }
 </style>
 <body><div id="app"></div>
-<script src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js"></script><script src="engine.js"></script><script src="game.js"></script><script src="multi.js"></script>
+<script src="engine.js"></script><script src="game.js"></script><script src="multi.js"></script>
+<script>if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js')</script>
