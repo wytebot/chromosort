@@ -21,17 +21,16 @@ input:not([type]),input[type=number]{font:inherit;padding:14px;border-radius:18p
 label{display:flex;justify-content:space-between}
 .confetti{position:fixed;top:-20px;width:8px;height:14px;animation:fall 2.5s linear forwards;z-index:3;pointer-events:none}@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
 .calm *{animation:none!important}
+@media (orientation:landscape){
+#app{max-width:1100px}.box{max-width:520px;margin:auto}
+.page:has(>canvas){gap:6px;padding:8px}.page:has(>canvas)>:not(canvas){width:220px;font-size:14px}
+.page>canvas{position:absolute;left:236px;top:8px;width:calc(100% - 244px);height:calc(100% - 16px)}
+.page:has(>canvas)>.row.eq{display:grid;grid-template-columns:1fr 1fr;margin-top:auto}.page:has(>canvas) button{padding:6px}.page>#baby{width:auto;height:min(70px,16vh)}
+.page:has(>img.logo){display:grid;grid-template-columns:1fr 1fr;align-content:start}
+.page:has(>img.logo)>.row,.page:has(>img.logo)>b{grid-column:1/-1}.page>img.logo{grid-column:1/-1;justify-self:center;width:auto;max-width:100%;height:min(140px,30vh)}
+.page>.mascots{display:none}.big{min-height:60px;font-size:18px}
+.grid{grid-template-columns:repeat(5,1fr)}.grid button{min-height:58px}
+}
 </style>
 <body><div id="app"></div>
-<script src="https://cdn.y8.com/minimal-sdk/2-0/y8.min.js" async></script>
-<script>
-let y8Sdk;
-window.addEventListener("y8sdk.ready",function(){
-  y8Sdk=y8.sdk();
-  const appConfig={appId:'6b378b667f1bfed55c7098a3',autoLogin:true};
-  const adConfig={gameId:'320273',preloadAdBreaks:'on',sound:'on',onReady:()=>{}};
-  y8Sdk.init(appConfig,adConfig);
-  y8Sdk.onAuth((user,error)=>{});
-},{once:true});
-if(window.y8&&window.y8.emitReadyEvent)window.y8.emitReadyEvent();
-</script><script src="engine.js"></script><script src="game.js"></script><script src="multi.js"></script>
+<script src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js"></script><script src="engine.js"></script><script src="game.js"></script><script src="multi.js"></script>
